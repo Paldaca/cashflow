@@ -1,0 +1,54 @@
+# Progreso de Migración Documental a Spec-Driven Development (SDD)
+
+> **Restricción activa:** Migración exclusivamente documental. Prohibido modificar, borrar, mover o renombrar código de producción, tests, configuración, dependencias, scripts, migraciones, CI/CD o assets. Solo se crean archivos Markdown nuevos en `.specify/` y `specs/`.
+
+## Estado Global por Fases
+
+| Fase | Descripción | Estado | Entregable principal |
+|------|-------------|--------|----------------------|
+| Fase 1 | Análisis del proyecto e inventario de features | Completada | `specs/_progress.md` + resumen de arquitectura |
+| Fase 2 | Constitución técnica del proyecto | Completada | `.specify/memory/constitution.md` |
+| Fase 3 | Especificaciones por feature (por lotes 1–4) | Completada | `specs/NNN-nombre-feature/{spec,plan,tasks}.md` |
+| Fase 4 | Verificación de consistencia global | Completada | Informe de auditoría SDD (`CRITICAL`..`LOW`) |
+
+---
+
+## Inventario de Features Identificadas
+
+| ID | Carpeta (`specs/`) | Tamaño | Lote | Dependencias | Estado |
+|----|--------------------|--------|------|--------------|--------|
+| 001 | `001-autenticacion-y-perfiles` | M | Lote 1 | Ninguna | revisada |
+| 002 | `002-tasas-cambio-bcv` | M | Lote 1 | Ninguna | revisada |
+| 003 | `003-organizaciones-y-alcance-sesion` | S | Lote 1 | `001` | revisada |
+| 004 | `004-cuentas-y-categorias` | M | Lote 2 | `001`, `002`, `003` | revisada |
+| 005 | `005-transacciones-y-auditoria` | L | Lote 2 | `002`, `003`, `004` | revisada |
+| 006 | `006-fotos-adjuntas-transacciones` | M | Lote 2 | `005` | revisada |
+| 007 | `007-proyectos-valuaciones-y-enlaces-publicos` | L | Lote 3 | `003`, `004`, `005` | revisada |
+| 008 | `008-dashboard-financiero-y-exportacion-reportes` | M | Lote 3 | `002`, `004`, `005`, `007` | revisada |
+| 009 | `009-panel-superadmin` | L | Lote 4 | `001`, `002`, `003`, `004`, `005`, `007` | revisada |
+| 010 | `010-integracion-portal-embed` | S | Lote 4 | `001`, `003` | revisada |
+
+---
+
+## Planificación de Lotes (Fase 3 — Completada)
+
+- **Lote 1 — Núcleo transversal y contexto organizacional (Revisado):** `001`, `002`, `003`
+- **Lote 2 — Estructura financiera y motor transaccional (Revisado):** `004`, `005`, `006`
+- **Lote 3 — Gestión de proyectos, analítica y reportería (Revisado):** `007`, `008`
+- **Lote 4 — Gobierno global e integración con ecosistema Paldaca (Revisado):** `009`, `010`
+
+---
+
+## Decisiones Tomadas y Registro de Sesión
+
+1. **2026-12-09 (Fases 1 y 2):** Análisis inicial, suite verificada (`118 passed`), aprobación de `.specify/memory/constitution.md`, confirmación de Coolify como despliegue vigente (limpieza legacy Namecheap pospuesta a post-SDD) y `CostCenter` en `superadmin_panel` como nueva feature futura.
+2. **2026-12-09 (Fase 3 — Lotes 1 a 4):** Documentadas las 10 features (`001`..`010`) y cerrados todos los `[NEEDS CLARIFICATION]` (`001` registro vía superadmin, `002` BCV bajo demanda hasta futura programación diaria, `003` futura centralización de alta de organizaciones en superadmin, `007` futura restricción de enlaces compartidos solo a `Editor`).
+3. **2026-12-09 (Fase 4 — Verificación de consistencia):**
+   - Verificada trazabilidad bidireccional 100 % entre los `103` criterios de aceptación (`CA-*`) y las `66` tareas (`T*`/`TD*`) en `001`..`010`.
+   - Verificada consistencia de todos los `plan.md` respecto a `.specify/memory/constitution.md` (desviaciones existentes declaradas explícitamente).
+   - Verificado que ningún criterio de aceptación describe comportamiento deseado futuro en lugar del comportamiento actual.
+   - Verificados `git status -uall` y `git diff`: cero modificaciones fuera de `.specify/` y `specs/`.
+
+## Elementos `[NEEDS CLARIFICATION]` Abiertos
+
+- Ninguno (`0` pendientes).
