@@ -13,4 +13,5 @@ urlpatterns = [
     path('password-reset/sin-correo/', views.PasswordResetNoEmailView.as_view(), name='password_reset_no_email'),
     path('password-reset/completado/', views.ResetCompleteView.as_view(), name='password_reset_complete'),
     path('password-reset/<uidb64>/<token>/', views.ResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('actualizaciones/<int:notice_id>/cerrar/', views.cerrar_actualizacion, name='cerrar_actualizacion'),
 ]

@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Actualizaciones - Superadmin{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/superadmin_panel/superadmin.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="cf-page-header">
+    <div>
+        <h2 class="cf-page-title"><i class="fa-solid fa-bullhorn"></i> Actualizaciones del Sistema</h2>
+        <nav class="cf-breadcrumb" aria-label="breadcrumb">
+            <span><a href="{% url 'superadmin_dashboard' %}">Superadmin</a></span>
+            <span class="cf-breadcrumb__sep cf-breadcrumb__active">Actualizaciones</span>
+        </nav>
+    </div>
+</div>
+
+<div class="cf-grid cf-grid--2 cf-mb-4">
+    <div class="cf-card cf-h-100">
+        <div class="cf-card__body cf-p-5">
+            <div class="cf-flex cf-justify-between cf-items-center cf-mb-3">
+                <h5 class="cf-card__title cf-mb-0">
+                    <i class="fa-solid fa-circle-check cf-text-success cf-me-2"></i>Aviso Vigente
+                </h5>
+                {% if active_notice %}
+                <span class="cf-badge cf-badge--success">Activo</span>
+                {% else %}
+                <span class="cf-badge">Sin aviso activo</span>
+                {% endif %}
+            </div>
+
+            {% if active_notice %}
+            <p class="cf-text-muted cf-fs-sm cf-mb-3">
+                Edita el texto para corregir o ajustar el mensaje actual sin volver a mostrarlo a los usuarios que ya lo cerraron.
+            </p>
+            <form method="post" action="{% url 'superadmin_editar_actualizacion' active_notice.id %}">
+                {% csrf_token %}
+                <div class="cf-form-group">
+                    <label class="cf-label" for="{{ edit_form.message.id_for_label }}">Mensaje actual</label>
+                    {{ edit_form.message }}
+                </div>
+                <div class="cf-flex cf-gap-2 cf-justify-between cf-items-center">
+                    <button type="submit" class="cf-btn cf-btn--primary">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar cambios
+                    </button>
+                </div>
+            </form>
+            <form method="post" action="{% url 'superadmin_desactivar_actualizacion' active_notice.id %}" class="cf-mt-3">
+                {% csrf_token %}
+                <button type="submit" class="cf-btn cf-btn--sm cf-btn--outline-danger">
+                    <i class="fa-solid fa-eye-slash"></i> Desactivar aviso
+                </button>
+            </form>
+            {% else %}
+            <p class="cf-text-muted cf-fs-sm cf-mb-0">
+                No hay ninguna actualización activa en este momento. Publica una nueva actualización en el panel contiguo para mostrar el toast a los usuarios.
+            </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="cf-card cf-h-100">
+        <div class="cf-card__body cf-p-5">
+            <h5 class="cf-card__title cf-mb-3">
+                <i class="fa-solid fa-paper-plane cf-text-primary cf-me-2"></i>Publicar Nueva Actualización
+            </h5>
+            <p class="cf-text-muted cf-fs-sm cf-mb-3">
+                Crea una nueva actualización (desactivando la anterior) para que el toast vuelva a mostrarse una vez a todos los usuarios tras iniciar sesión.
+            </p>
+            <form method="post" action="{% url 'superadmin_publicar_actualizacion' %}">
+                {% csrf_token %}
+                <div class="cf-form-group">
+                    <label class="cf-label" for="id_publish_message">Nuevo mensaje</label>
+                    <textarea name="message" id="id_publish_message" rows="2" maxlength="280" class="cf-input" placeholder="Ej. Novedad: Nuevo módulo disponible en CashFlow." required></textarea>
+                </div>
+                <button type="submit" class="cf-btn cf-btn--success">
+                    <i class="fa-solid fa-bullhorn"></i> Publicar nueva actualización
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="cf-card">
+    <div class="cf-card__header">
+        <h5 class="cf-card__title cf-mb-0">Historial de Actualizaciones</h5>
+    </div>
+    <div class="cf-table-wrap">
+        <table class="cf-table cf-table--resizable">
+            <thead>
+                <tr>
+                    <th class="cf-ps-4 col-date">ID</th>
+                    <th class="col-desc">Mensaje</th>
+                    <th class="col-status">Estado</th>
+                    <th class="col-org">Publicado por</th>
+                    <th class="col-date">Fecha</th>
+                    <th class="cf-pe-4 col-status">Cierres</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in notices %}
+                <tr>
+                    <td class="cf-ps-4 col-date cf-text-muted">#{{ n.id }}</td>
+                    <td class="col-desc">{{ n.message }}</td>
+                    <td class="col-status">
+                        {% if n.is_active %}
+                        <span class="cf-badge cf-badge--success">Activa</span>
+                        {% else %}
+                        <span class="cf-badge">Inactiva</span>
+                        {% endif %}
+                    </td>
+                    <td class="col-org">{{ n.created_by.username|default:"Sistema" }}</td>
+                    <td class="col-date">{{ n.created_at|date:"d/m/Y H:i" }}</td>
+                    <td class="cf-pe-4 col-status">{{ n.dismissals_count }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="cf-text-center cf-py-5 cf-text-muted">No hay actualizaciones registradas.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

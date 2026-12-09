@@ -65,6 +65,10 @@
                 <i class="fa-solid fa-clock-rotate-left app-sidebar-icon" aria-hidden="true"></i>
                 <span class="app-sidebar-label">Auditoría</span>
             </a>
+            <a href="{% url 'superadmin_actualizaciones' %}" class="app-sidebar-link{% if 'actualizacion' in current_url %} is-active{% endif %}">
+                <i class="fa-solid fa-bullhorn app-sidebar-icon" aria-hidden="true"></i>
+                <span class="app-sidebar-label">Actualizaciones</span>
+            </a>
             {% elif request.session.org_id %}
             <a href="{% url 'home_organizacion' %}" class="app-sidebar-link{% if current_url == 'home_organizacion' %} is-active{% endif %}">
                 <i class="fa-solid fa-house app-sidebar-icon" aria-hidden="true"></i>
@@ -147,6 +151,23 @@
         {% endif %}
 
         <div class="{% if hide_navbar and hide_sidebar and not wide_layout %}auth-container{% else %}cf-page{% endif %}">
+            {% if system_update_notice %}
+            <div id="systemUpdateToast"
+                 class="cf-update-toast"
+                 role="status"
+                 aria-live="polite"
+                 data-dismiss-url="{% url 'cerrar_actualizacion' system_update_notice.id %}"
+                 data-csrf-token="{{ csrf_token }}">
+                <span class="cf-update-toast__icon" aria-hidden="true">
+                    <i class="fa-solid fa-bullhorn"></i>
+                </span>
+                <span class="cf-update-toast__message">{{ system_update_notice.message }}</span>
+                <button type="button"
+                        class="cf-update-toast__close"
+                        data-cf-dismiss="update-toast"
+                        aria-label="Cerrar notificación">&times;</button>
+            </div>
+            {% endif %}
             {% if messages %}
             <div class="{% if hide_navbar and hide_sidebar %}auth-messages{% endif %}">
                 {% for message in messages %}
@@ -169,6 +190,7 @@
         window.userIsEditor = {% if user_is_editor %}true{% else %}false{% endif %};
     </script>
     <script src="{% static 'js/Base/alert.js' %}"></script>
+    <script src="{% static 'js/Base/update-toast.js' %}"></script>
     <script src="{% static 'js/Base/modal.js' %}"></script>
     <script src="{% static 'js/Base/mobile-actions.js' %}"></script>
     <script src="{% static 'js/Base/table-resizable.js' %}"></script>

@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 
 from BCV.models import ExchangeRateHistory
 from organizations.models import Organization
-from accounts.models import Profile
+from accounts.models import Profile, SystemUpdateNotice
 
 
 class SuperadminUserCreateForm(UserCreationForm):
@@ -306,3 +306,25 @@ class BcvRateForm(forms.ModelForm):
         if rate is not None and rate <= 0:
             raise forms.ValidationError('La tasa debe ser un valor mayor que cero: ingrese la tasa de cambio vigente.')
         return rate
+
+
+class SystemUpdateNoticeForm(forms.ModelForm):
+    """Formulario para redactar o editar el mensaje del toast de actualización."""
+
+    class Meta:
+        model = SystemUpdateNotice
+        fields = ['message']
+        widgets = {
+            'message': forms.Textarea(attrs={
+                'class': 'cf-input',
+                'rows': 2,
+                'maxlength': 280,
+                'placeholder': 'Ej. Novedad: Se mejoró el rendimiento de los reportes.',
+            }),
+        }
+
+    def clean_message(self):
+        message = (self.cleaned_data.get('message') or '').strip()
+        if not message:
+            raise forms.ValidationError('El mensaje de actualización no puede estar vacío.')
+        return message

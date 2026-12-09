@@ -15,7 +15,7 @@ import json
 from BCV.models import ExchangeRateHistory
 from BCV.services.bcv_scrapper import get_rate_for_date
 from CashFlow.debug import debug_event, first_form_error
-from accounts.models import Profile
+from accounts.models import Profile, SystemUpdateNotice
 from organizations.amounts import create_initial_balance_transaction
 from organizations.models import (
     Account,
@@ -37,6 +37,7 @@ from .forms import (
     SuperadminOrganizationWizardForm,
     SuperadminUserCreateForm,
     SuperadminUserEditForm,
+    SystemUpdateNoticeForm,
 )
 
 
@@ -824,3 +825,81 @@ def auditoria_transacciones(request):
 def auditoria_snapshot(request, log_id):
     log = get_object_or_404(TransactionAuditLog, id=log_id)
     return render(request, 'superadmin_panel/partials/auditoria_snapshot.html', {'log': log})
+
+
+@superadmin_required
+def actualizaciones(request):
+    notices = (
+        SystemUpdateNotice.objects.select_related('created_by')
+        .annotate(dismissals_count=Count('dismissals', distinct=True))
+        .order_by('-created_at', '-id')
+    )
+    active_notice = next((n for n in notices if n.is_active), None)
+    return render(request, 'superadmin_panel/actualizaciones.html', {
+        'notices': notices,
+        'active_notice': active_notice,
+        'publish_form': SystemUpdateNoticeForm(),
+        'edit_form': SystemUpdateNoticeForm(instance=active_notice) if active_notice else None,
+    })
+
+
+@superadmin_required
+def publicar_actualizacion(request):
+    if request.method != 'POST':
+        return redirect('superadmin_actualizaciones')
+
+    form = SystemUpdateNoticeForm(request.POST)
+    if form.is_valid():
+        with transaction.atomic():
+            SystemUpdateNotice.objects.filter(is_active=True).update(is_active=False)
+            notice = SystemUpdateNotice.objects.create(
+                message=form.cleaned_data['message'],
+                is_active=True,
+                created_by=request.user,
+            )
+        debug_event(
+            'sistema.actualizacion.publicada',
+            user_id=request.user.id,
+            notice_id=notice.id,
+        )
+        messages.success(request, 'Nueva actualización publicada. Se mostrará a todos los usuarios al iniciar sesión.')
+    else:
+        messages.error(request, f'No se pudo publicar la actualización: {first_form_error(form)}')
+    return redirect('superadmin_actualizaciones')
+
+
+@superadmin_required
+def editar_actualizacion(request, notice_id):
+    if request.method != 'POST':
+        return redirect('superadmin_actualizaciones')
+
+    notice = get_object_or_404(SystemUpdateNotice, pk=notice_id)
+    form = SystemUpdateNoticeForm(request.POST, instance=notice)
+    if form.is_valid():
+        form.save()
+        debug_event(
+            'sistema.actualizacion.editada',
+            user_id=request.user.id,
+            notice_id=notice.id,
+        )
+        messages.success(request, 'Mensaje de actualización editado correctamente.')
+    else:
+        messages.error(request, f'No se pudo editar el mensaje: {first_form_error(form)}')
+    return redirect('superadmin_actualizaciones')
+
+
+@superadmin_required
+def desactivar_actualizacion(request, notice_id):
+    if request.method != 'POST':
+        return redirect('superadmin_actualizaciones')
+
+    notice = get_object_or_404(SystemUpdateNotice, pk=notice_id)
+    notice.is_active = False
+    notice.save(update_fields=['is_active', 'updated_at'])
+    debug_event(
+        'sistema.actualizacion.desactivada',
+        user_id=request.user.id,
+        notice_id=notice.id,
+    )
+    messages.success(request, 'Aviso desactivado correctamente.')
+    return redirect('superadmin_actualizaciones')

@@ -3,6 +3,7 @@ import time
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.views import LoginView as AuthLoginView
@@ -11,16 +12,19 @@ from django.contrib.auth.views import (
     PasswordResetConfirmView,
 )
 from django.core.mail import send_mail
-from django.shortcuts import redirect, render
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
 from CashFlow.debug import debug_event
 
 from .forms import LoginForm, NuevaPasswordForm, RegistroForm, SolicitarResetForm
+from .models import SystemUpdateDismissal, SystemUpdateNotice
 
 # Contexto comun de las pantallas de autenticacion: base.html usa estas banderas
 # para renderizar el layout centrado (auth-container) sin navbar ni sidebar.
@@ -237,3 +241,17 @@ class ResetConfirmView(PasswordResetConfirmView):
 class ResetCompleteView(PasswordResetCompleteView):
     template_name = 'accounts/password_reset_complete.html'
     extra_context = AUTH_LAYOUT
+
+
+@login_required
+@require_POST
+def cerrar_actualizacion(request, notice_id):
+    """Registra el cierre persistente de un aviso de actualización para el usuario actual."""
+    notice = get_object_or_404(SystemUpdateNotice, pk=notice_id)
+    SystemUpdateDismissal.objects.get_or_create(user=request.user, notice=notice)
+    debug_event(
+        "sistema.actualizacion.cerrada",
+        user_id=request.user.id,
+        notice_id=notice.id,
+    )
+    return JsonResponse({'ok': True})

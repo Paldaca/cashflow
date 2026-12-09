@@ -105,6 +105,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'superadmin_panel.context_processors.superadmin_panel',
                 'accounts.context_processors.user_permissions',
+                'accounts.context_processors.system_update_toast',
                 'organizations.context_processors.estado_cuentas',
                 'paldaca_embed.context_processors.paldaca_embed',
             ],

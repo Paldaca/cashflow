@@ -22,4 +22,8 @@ urlpatterns = [
     path('tasas-bcv/eliminar/<int:rate_id>/', views.eliminar_tasa_bcv, name='superadmin_eliminar_tasa_bcv'),
     path('auditoria/', views.auditoria_transacciones, name='superadmin_auditoria'),
     path('auditoria/<int:log_id>/instantanea/', views.auditoria_snapshot, name='superadmin_auditoria_snapshot'),
+    path('actualizaciones/', views.actualizaciones, name='superadmin_actualizaciones'),
+    path('actualizaciones/publicar/', views.publicar_actualizacion, name='superadmin_publicar_actualizacion'),
+    path('actualizaciones/editar/<int:notice_id>/', views.editar_actualizacion, name='superadmin_editar_actualizacion'),
+    path('actualizaciones/desactivar/<int:notice_id>/', views.desactivar_actualizacion, name='superadmin_desactivar_actualizacion'),
 ]

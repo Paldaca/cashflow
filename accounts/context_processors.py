@@ -1,4 +1,4 @@
-from accounts.models import Profile
+from accounts.models import Profile, SystemUpdateNotice
 from CashFlow.debug import debug_event
 
 def user_permissions(request):
@@ -32,3 +32,18 @@ def user_permissions(request):
         )
         
     return context
+
+
+def system_update_toast(request):
+    """Expone el aviso de actualización vigente si el usuario regular aún no lo cerró."""
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated or user.is_superuser:
+        return {}
+
+    notice = (
+        SystemUpdateNotice.objects.filter(is_active=True)
+        .exclude(dismissals__user=user)
+        .order_by('-created_at', '-id')
+        .first()
+    )
+    return {'system_update_notice': notice}

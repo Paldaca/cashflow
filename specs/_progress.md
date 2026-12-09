@@ -27,6 +27,7 @@
 | 008 | `008-dashboard-financiero-y-exportacion-reportes` | M | Lote 3 | `002`, `004`, `005`, `007` | revisada |
 | 009 | `009-panel-superadmin` | L | Lote 4 | `001`, `002`, `003`, `004`, `005`, `007` | revisada |
 | 010 | `010-integracion-portal-embed` | S | Lote 4 | `001`, `003` | revisada |
+| 011 | `011-notificaciones-actualizaciones` | S | Nueva feature SDD | `001`, `009`, `010` | implementada y verificada |
 
 ---
 
@@ -48,6 +49,10 @@
    - Verificada consistencia de todos los `plan.md` respecto a `.specify/memory/constitution.md` (desviaciones existentes declaradas explícitamente).
    - Verificado que ningún criterio de aceptación describe comportamiento deseado futuro en lugar del comportamiento actual.
    - Verificados `git status -uall` y `git diff`: cero modificaciones fuera de `.specify/` y `specs/`.
+
+4. **2026-12-09 (Feature `011-notificaciones-actualizaciones` — Diseño SDD e Implementación):**
+   - Confirmado por el usuario el diseño propuesto (gestión en `/superadmin/actualizaciones/`, toast exclusivo para usuarios regulares hasta pulsar `×`).
+   - Implementados modelos `SystemUpdateNotice`/`SystemUpdateDismissal`, migraciones `0003` y `0004` (semilla `"Novedad: Implementadas mejoras de estabilidad en CashFlow :)"`), context processor, endpoint de cierre, UI toast, gestión en `superadmin_panel` y `accounts/test_update_toast.py`.
 
 ## Elementos `[NEEDS CLARIFICATION]` Abiertos
 

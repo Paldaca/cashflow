@@ -1274,3 +1274,82 @@
 .cf-kpi-row:only-child .cf-kpi-row__value {
     font-size: 2rem;
 }
+
+/* ============================================
+   UPDATE TOAST (NOTIFICACIONES DE ACTUALIZACIÓN)
+   ============================================ */
+.cf-update-toast {
+    position: fixed;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2500;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: max-content;
+    max-width: min(92vw, 560px);
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    color: var(--text-main);
+    border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--color-success);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+    font-size: 0.9rem;
+    line-height: 1.4;
+    animation: cfToastIn 0.25s ease-out;
+}
+
+.cf-update-toast__icon {
+    flex-shrink: 0;
+    width: 1.85rem;
+    height: 1.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--color-success-bg);
+    color: var(--color-success);
+    font-size: 0.9rem;
+}
+
+.cf-update-toast__message {
+    flex: 1;
+    font-weight: 500;
+}
+
+.cf-update-toast__close {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.2rem;
+    line-height: 1;
+    padding: 0.15rem 0.35rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: opacity 0.2s, background-color 0.2s;
+}
+
+.cf-update-toast__close:hover {
+    color: var(--text-main);
+    background: var(--bg-muted);
+}
+
+.cf-update-toast.is-closing {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+@keyframes cfToastIn {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -10px);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
