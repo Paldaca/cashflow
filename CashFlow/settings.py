@@ -51,7 +51,7 @@ else:
         h.strip()
         for h in os.environ.get(
             'ALLOWED_HOSTS',
-            'localhost,127.0.0.1,.onrender.com,cashflow.cpaldaca.com,dev.cpaldaca.com',
+            'localhost,127.0.0.1,cashflow.cpaldaca.com,dev.cpaldaca.com',
         ).split(',')
         if h.strip()
     ]

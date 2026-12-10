@@ -33,7 +33,7 @@ python create_superuser.py
 # Regenerate DBML schema (used for the dbdiagram.io ER diagram linked in README.md)
 python generate_dbml.py
 
-# Sync BCV exchange rates manually (see logs/CRON.md for cron/production usage)
+# Sync BCV exchange rates manually
 python manage.py bcv                    # fetch immediately, no time window
 python manage.py bcv --strict-window    # only runs within --window-hours (default 09,15)
 ```
@@ -46,7 +46,7 @@ There is no configured linter/formatter in this repo — don't assume black/flak
 
 - **`accounts/`** — Django `User` + `Profile` (role: `Editor`/`Viewer`, auto-created via `post_save` signal). `viewer_restricted` decorator blocks write actions for Viewer-role users. `context_processors.user_permissions` injects `user_is_viewer`/`user_is_editor`/`user_role` into every template context; superusers are always treated as editors.
 - **`organizations/`** — the core domain app: `Organization`, `OrganizationAccess` (user↔org M2M via through table), `Account`, `Category`, `Project`, `Valuation`, `CostCenter`, `Transaction`. Almost all business logic and views live in `organizations/views.py` (~1900 lines) and `organizations/forms.py`.
-- **`BCV/`** — fetches/caches official Venezuelan exchange rates (USD/EUR) from bcv.org.ve, stored in `ExchangeRateHistory`. `BCV/services/bcv_scrapper.py` does the scraping/caching (`get_bcv_rates_cached`); `BCV/management/commands/bcv.py` is the cron entry point (`manage.py bcv`), scheduled at 09:00/15:00 in production (see `logs/CRON.md`).
+- **`BCV/`** — fetches/caches official Venezuelan exchange rates (USD/EUR) from bcv.org.ve, stored in `ExchangeRateHistory`. `BCV/services/bcv_scrapper.py` does the scraping/caching (`get_bcv_rates_cached`); `BCV/management/commands/bcv.py` is the cron entry point (`manage.py bcv`) designed for 09:00/15:00 scheduled execution (pending cron setup in Coolify; currently sync runs on demand).
 - **`superadmin_panel/`** — separate admin-only area, gated by `superadmin_required` decorator and `SuperuserPanelMiddleware`, which force-redirects any authenticated superuser away from the normal org-scoped app to `/superadmin/` (superusers never use the regular organization flow).
 - **`CashFlow/`** — Django project config: `settings.py`, `db.py` (DB selection), `urls.py`, `debug.py` (structured event logging helper).
 
@@ -85,4 +85,4 @@ Log files live in `logs/` (rotating handlers configured in `CashFlow/settings.py
 
 ### Deployment
 
-Production is a Namecheap/cPanel host running LiteSpeed + Passenger (see `passenger_wsgi.py`, `.cpanel.yml`, `build.sh`). GitHub Actions (`.github/workflows/deploy.yml`) deploys on push to `main` via SSH: `git pull`, `pip install -r requirements.txt`, `migrate`, `collectstatic`, then touches `tmp/restart.txt` to restart Passenger. `manage.py` lives at the repo root, not inside `CashFlow/` — remember this when writing deployment/cron commands.
+Production runs on **Coolify** using Docker (`Dockerfile`, `docker-compose.yml`, `docker/entrypoint.sh`): Python `3.13-slim`, Gunicorn (`0.0.0.0:8090`, `--workers 3`, `--timeout 120`), WhiteNoise static serving, and MariaDB `11.4` (`django.db.backends.mysql`). At container startup, `docker/entrypoint.sh` verifies `/app/media` persistent volume mount, waits for database TCP connectivity (up to 60 attempts x 2s), runs `python manage.py migrate --noinput`, and launches Gunicorn; `collectstatic --noinput` runs at Docker image build time. `manage.py` lives at the repo root, not inside `CashFlow/` — remember this when writing deployment/cron commands.

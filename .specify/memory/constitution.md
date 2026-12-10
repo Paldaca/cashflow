@@ -157,25 +157,18 @@
 
 Esta sección documenta hallazgos reales del repositorio que representan inconsistencias, artefactos obsoletos o deuda técnica. **No son normas a imitar** y no se han modificado durante la migración documental SDD:
 
-1. **Rastros obsoletos de Namecheap / cPanel / Passenger / Render pendientes de limpieza:**
-   Aunque el entorno de producción vigente es **Coolify** (Docker + Gunicorn + MariaDB 11.4), permanecen en el repositorio artefactos del despliegue anterior en Namecheap/cPanel (y rastros de Render):
-   - `.github/workflows/deploy.yml`: workflow `Deploy to Namecheap` que despliega por SSH en push a `main` y reinicia Passenger (`touch tmp/restart.txt`), además de no ejecutar `pytest`.
-   - `.cpanel.yml`, `passenger_wsgi.py` y `.user.ini.example`: archivos exclusivos de cPanel / LiteSpeed / Passenger.
-   - `scripts/run_cron_bcv.sh` y `logs/CRON.md`: rutas hardcodeadas `/home/ssapmcco/cashflow.cpaldaca.com` y referencias a Python 3.12 en cPanel.
-   - `CLAUDE.md` (línea 88) e `inicio.txt` (líneas 52-74): documentación interna que aún cita Namecheap/cPanel como entorno productivo.
-   - `CashFlow/settings.py` (línea 39) y `build.sh`: incluyen `.onrender.com` en el fallback de `ALLOWED_HOSTS` y un script de build estilo Render (`migrate --fake-initial`).
-2. **Archivo `.gitignore` con delimitadores Markdown literales y base SQLite versionada:**
+1. **Archivo `.gitignore` con delimitadores Markdown literales y base SQLite versionada:**
    `.gitignore` contiene literalmente ```` ``` ```` en las líneas 1 y 43, no incluye `.pytest_cache/` ni `.env`, y el archivo `test_db.sqlite3` se encuentra versionado en Git.
-3. **Duplicación parcial de lógica de conversión cambiaria:**
+2. **Duplicación parcial de lógica de conversión cambiaria:**
    La conversión dual Bs./USD se implementa en `organizations/amounts.py::apply_dual_currency_amounts` (usada en `TransactionForm.clean`), pero se reimplementa con variaciones locales en `ValuationForm.clean` (`organizations/forms.py`, líneas 328-331) y en `superadmin_panel/views.py::_resolve_account_amounts` (líneas 112-121, usando `Decimal.quantize` en lugar de `round`).
-4. **Dependencias sin versión fijada o potencialmente huérfanas en `requirements.txt`:**
+3. **Dependencias sin versión fijada o potencialmente huérfanas en `requirements.txt`:**
    - `pytest` y `pytest-django` (líneas 38-39) son las únicas dependencias sin versión fijada (`==`), además de instalarse también en la imagen de producción (`Dockerfile`, línea 27).
    - Paquetes como `pyHanko`, `pyhanko-certvalidator`, `pypdf`, `arabic-reshaper`, `python-bidi`, `cssselect2`, `html5lib`, `tinycss2`, `lxml`, `oscrypto` y `PyMySQL` figuran en `requirements.txt` sin importaciones directas en el código actual de la aplicación (posibles dependencias transitivas congeladas con `pip freeze` de una librería previa como `xhtml2pdf`).
-5. **Administración de `CostCenter` limitada actualmente a Django Admin:**
+4. **Administración de `CostCenter` limitada actualmente a Django Admin:**
    El modelo `CostCenter` (`organizations/models.py`, líneas 115-126) se consume en transacciones, filtros, dashboard y reportes, pero hoy carece de vistas CRUD en `organizations` o `superadmin_panel` (solo está registrado en `organizations/admin.py`). Su gestión por organización en `superadmin_panel` está prevista como una feature nueva futura.
-6. **Monolito de vistas en `organizations/views.py` e imports a mitad de archivo:**
+5. **Monolito de vistas en `organizations/views.py` e imports a mitad de archivo:**
    `organizations/views.py` supera las 2.570 líneas e incluye un bloque de `import` en la línea 386 (con `from reportlab.lib import colors` duplicado en las líneas 388 y 397), además de comprobaciones redundantes `if daily_rate <= 0` seguidas de `if daily_rate < 0` en `organizations/forms.py` (líneas 123-130 y 319-326).
-7. **Playbook SSO pendiente de implementación:**
+6. **Playbook SSO pendiente de implementación:**
    `docs/PALDACA_SSO.md` documenta el diseño futuro de SSO federado (`paldaca_sso`), aún no implementado en código.
 
 ---

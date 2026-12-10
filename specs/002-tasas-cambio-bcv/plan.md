@@ -26,7 +26,6 @@ La funcionalidad está encapsulada en la aplicación `BCV/` siguiendo una arquit
 | `BCV/tests.py` | Tests de integración de histórico, prioridad de fuentes y uso en transacciones. |
 | `organizations/views.py` | Helper `get_bcv_rate(target_date=None)` (líneas 233-257) con fallback a `1.0` y evento `bcv.tasa.error`. |
 | `CashFlow/settings.py` | Handler `cron_bcv_file` (`logs/cron_bcv.log`) y logger `cashflow.cron.bcv`. |
-| `scripts/run_cron_bcv.sh`, `logs/CRON.md` | Artefactos legacy del cron en Namecheap (pendientes de limpieza post-SDD según Sección 11.1 de `constitution.md`). |
 
 ---
 
@@ -109,7 +108,6 @@ La funcionalidad está encapsulada en la aplicación `BCV/` siguiendo una arquit
 | `R6.3`, `R6.4` (Log rotativo `cron_bcv.log` y contrato JSON) | Cumple parcial | `rates_api` sigue `{'ok': True/False, ...}`, aunque devuelve `502` ante `date` malformado en vez de `400`. |
 | `R8.2`, `R8.3`, `R8.4` (Timeouts 30s/20s, fallback DolarAPI, caché TTL e idempotencia) | Cumple | Implementa exactamente los timeouts, fallback `scrape_with_fallback`, TTL 3600s/1800s y `update_or_create`. |
 | `R9.1` (Preferencia por librería estándar) | Cumple | Limpieza HTML y extracción con `re` y `html` estándar sin librerías adicionales de scraping. |
-| Desviación declarada (`Sección 11.1`) | Declarada | `scripts/run_cron_bcv.sh` y `logs/CRON.md` conservan rutas legacy de Namecheap pendientes de limpieza post-SDD. |
 
 ---
 

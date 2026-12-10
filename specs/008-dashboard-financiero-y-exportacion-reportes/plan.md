@@ -74,7 +74,7 @@ La funcionalidad se divide en dos flujos dentro de `organizations/views.py`:
 | `R3.3`, `R3.4` (Sesión y `@requiere_cuenta`) | Cumple parcial | `home_organizacion` redirige sin `org_id` y no lleva `@requiere_cuenta`; los exportadores llevan `@requiere_cuenta`, pero `_get_report_data` asume `org_id` presente sin redirigir a `dashboard`. |
 | `R4.1`–`R4.4` (Convenciones, sin `{# #}` multilínea) | Cumple | Cumplido en vistas, filtros y plantillas. |
 | `R5.3` (Tests en español y permisos) | Cumple parcial | Existe `test_get_report_data_aplica_filtros` y tests de bloqueo en `test_requiere_cuenta.py`; faltan tests directos de `home_organizacion`, PDF y XLSX. |
-| `R9.2` (Librerías justificadas con versión fijada) | Cumple | `reportlab==4.5.1` y `openpyxl==3.1.5` fijadas en `requirements.txt` (remanentes previos anotados en Sección 11.5 de `constitution.md`). |
+| `R9.2` (Librerías justificadas con versión fijada) | Cumple | `reportlab==4.5.1` y `openpyxl==3.1.5` fijadas en `requirements.txt` (remanentes previos anotados en Sección 11.3 de `constitution.md`). |
 
 ---
 

@@ -20,7 +20,6 @@ logs/*.log
 *.env
 .env
 .env.*
-.user.ini
 inicio.txt
 modal_content.txt
 README.md

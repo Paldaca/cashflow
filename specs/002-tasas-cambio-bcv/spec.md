@@ -112,8 +112,7 @@ Como operador de infraestructura, quiero ejecutar un comando de sincronización 
 2. **Acoplamiento de tasas paralelas en `as_dashboard_rates()`:** Un fallo en la consulta de tasas paralelas a `ve.dolarapi.com` hace fallar `as_dashboard_rates()` completo aunque las tasas oficiales del BCV ya estén en caché.
 3. **Código `502` ante error de validación del cliente en `date`:** Errores de formato en `request.GET['date']` devuelven `502 Bad Gateway` en vez de `400 Bad Request`.
 4. **Archivo vacío `BCV/utils.py`:** Existe en el repositorio con 0 bytes y sin referencias.
-5. **Scripts de cron heredados de Namecheap:** `scripts/run_cron_bcv.sh` y `logs/CRON.md` contienen rutas del antiguo hosting Namecheap (`/home/ssapmcco/...`), mientras que `Dockerfile` y `docker-compose.yml` no declaran un servicio o tarea cron para Coolify.
-6. **Sincronización bajo demanda en lugar de cron diario activo:** Actualmente en producción (Coolify) no está programada la ejecución diaria automática de `manage.py bcv`; las tasas BCV se descargan y persisten en `ExchangeRateHistory` bajo demanda cuando un usuario accede al sistema (vía `get_bcv_rates_cached` / `get_rate_for_date`), quedando la programación periódica diferida para una corrección futura.
+5. **Sincronización bajo demanda en lugar de cron diario activo:** Actualmente en producción (Coolify) `Dockerfile` y `docker-compose.yml` no declaran una tarea cron diaria automática de `manage.py bcv`; las tasas BCV se descargan y persisten en `ExchangeRateHistory` bajo demanda cuando un usuario accede al sistema (vía `get_bcv_rates_cached` / `get_rate_for_date`), quedando la programación periódica diferida para una corrección futura.
 
 ---
 

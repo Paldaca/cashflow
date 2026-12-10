@@ -54,4 +54,4 @@
 - Aislar con `try/except` la llamada a `get_dolarapi_parallel_rates_cached()` dentro de `as_dashboard_rates()` para que una caída de DolarAPI no impida entregar las tasas oficiales del BCV.
 - Validar `datetime.strptime(date_param, "%Y-%m-%d")` en `BCV/views.py` devolviendo HTTP `400` en lugar de `502` ante fechas malformadas.
 - Evaluar proteger `/bcv/rates/` con `@login_required` o evitar `force_refresh=True` repetido cuando la `Fecha Valor` publicada por el BCV corresponde al próximo día hábil.
-- Añadir pruebas unitarias con respuestas simuladas (sin red) para `scrape_bcv_rates`, `_fetch_dolarapi_rates` y `call_command('bcv', '--strict-window')`, y eliminar el archivo vacío `BCV/utils.py` junto con los artefactos de cron de Namecheap.
+- Añadir pruebas unitarias con respuestas simuladas (sin red) para `scrape_bcv_rates`, `_fetch_dolarapi_rates` y `call_command('bcv', '--strict-window')`, y eliminar el archivo vacío `BCV/utils.py`.

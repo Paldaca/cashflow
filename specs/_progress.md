@@ -57,6 +57,9 @@
    - Actualizada `constitution.md` (`R7.1`, `R7.6`, retirada de Sección 11.3 resuelta) y `specs/007-proyectos-valuaciones-y-enlaces-publicos/` (`spec.md`, `plan.md`, `tasks.md`).
    - Eliminados fallbacks/credenciales literales en `CashFlow/settings.py` (exige `SECRET_KEY` válida en producción), `CashFlow/db.py`, `create_superuser.py` (lee `DJANGO_SUPERUSER_*` del entorno) y `organizations/views.py` (`PROJECT_SHARE_PASSWORD`).
    - Implementado flujo de enlaces compartidos exclusivo para `Editor` (`@viewer_restricted`, botón/modal ocultos para `Viewer`), sin contraseña maestra al abrir el modal y con contraseña obligatoria por enlace (`ProjectShareLink.password_hash`) verificada al receptor en `proyecto_publico`.
+6. **2026-12-10 (Limpieza de artefactos legacy Namecheap / cPanel / Passenger / Render):**
+   - Eliminados `.github/workflows/deploy.yml`, `.cpanel.yml`, `passenger_wsgi.py`, `.user.ini.example`, `build.sh`, `scripts/run_cron_bcv.sh` y `logs/CRON.md`.
+   - Limpiado `.onrender.com` del fallback de `ALLOWED_HOSTS` en `CashFlow/settings.py`, eliminada la referencia `.user.ini` en `.dockerignore` y actualizados `CLAUDE.md`, `inicio.txt`, `constitution.md` y `specs/002-tasas-cambio-bcv/` para reflejar únicamente el despliegue vigente en Coolify.
 
 ## Elementos `[NEEDS CLARIFICATION]` Abiertos
 

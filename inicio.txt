@@ -49,26 +49,24 @@ no incluyen el dominio real, salen enlaces rotos.
 Prueba manual:
   python manage.py shell -c "from django.core.mail import send_mail; send_mail('prueba','ok',None,['tu@correo.com'])"
 
---- Producción (Namecheap / LiteSpeed + Passenger) ---
-Variables de entorno en cPanel o .env del servidor:
+--- Producción (Coolify / Docker + Gunicorn + MariaDB 11.4) ---
+Variables de entorno en Coolify o .env (ver .env.example):
   DJANGO_ENV=production
   DEBUG=0
+  DJANGO_USE_SQLITE=0
   SECRET_KEY=<clave-larga-aleatoria>
   DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT
   ALLOWED_HOSTS=cashflow.cpaldaca.com,dev.cpaldaca.com
   CSRF_TRUSTED_ORIGINS=https://cashflow.cpaldaca.com,https://dev.cpaldaca.com
+  DJANGO_TRUST_PROXY_SSL_HEADER=1
+  DJANGO_MEDIA_ROOT=/app/media
 
-Error "Reached max children process limit / LSAPI_CHILDREN":
-  1) Copiar .user.ini.example a .user.ini en la raíz del sitio y subir lsapi_children (ej. 12)
-  2) Reiniciar LiteSpeed / touch tmp/restart.txt
-  3) Si persiste, contactar Namecheap para aumentar el límite del plan
-
-Tras deploy: python manage.py collectstatic --noinput && touch tmp/restart.txt
+Arranque en contenedor (Dockerfile + docker/entrypoint.sh):
+  - Build: collectstatic --noinput
+  - Runtime: espera MariaDB -> migrate --noinput -> gunicorn --bind 0.0.0.0:8090
 
 --- Cron BCV (producción, 9:00 y 15:00) ---
 Comando (manage.py está en la raíz, NO en CashFlow/):
-  cd /home/ssapmcco/cashflow.cpaldaca.com && /home/ssapmcco/virtualenv/cashflow.cpaldaca.com/3.12/bin/python manage.py bcv --strict-window >> /home/ssapmcco/cashflow.cpaldaca.com/logs/cron_bcv.log 2>&1
+  python manage.py bcv --strict-window
 
-Crontab: 0 9,15 * * *
-
-Log: logs/cron_bcv.log  |  Guía completa: logs/CRON.md
+Cron previsto: 0 9,15 * * *  |  Log: logs/cron_bcv.log
