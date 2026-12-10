@@ -235,10 +235,12 @@ class TransactionAuditLog(models.Model):
 
 class ProjectShareLink(models.Model):
     """Enlace público (sin login) de solo lectura hacia un proyecto. El token
-    incluye una firma criptográfica (django.core.signing), pero además se
-    valida contra este registro para poder revocar el enlace al eliminarlo."""
+    incluye una firma criptográfica (django.core.signing), exige una contraseña
+    individual definida por el Editor al generarlo y además se valida contra este
+    registro para poder revocar el enlace al eliminarlo."""
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='share_links', verbose_name="Proyecto")
     token = models.CharField(max_length=255, unique=True, verbose_name="Token")
+    password_hash = models.CharField(max_length=128, blank=True, default='', verbose_name="Hash de contraseña")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, blank=True, null=True, related_name='project_share_links', verbose_name="Creado por")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de creación")
 

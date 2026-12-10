@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse, FileResponse, Http404
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import models, transaction as db_transaction
 from django.db.models import Sum, OuterRef, Subquery, Value, F, Q, Count
 from django.db.models.functions import Coalesce, TruncMonth
@@ -2148,11 +2149,6 @@ def detalle_proyecto(request, proj_id):
 
 PROJECT_SHARE_SALT = "organizations.proyecto_publico"
 
-# Contraseña requerida para generar un enlace público. Hardcodeada a propósito
-# (no es un dato sensible por-organización, solo una traba simple contra el uso
-# accidental del botón "Compartir Proyecto").
-PROJECT_SHARE_PASSWORD = "CashFlow-Compartir-2026"
-
 
 def _get_project_for_share(request, proj_id):
     """Mismo criterio de acceso que detalle_proyecto: la org actual debe ser
@@ -2170,12 +2166,13 @@ def _get_project_for_share(request, proj_id):
 
 
 @login_required
+@viewer_restricted
 @requiere_cuenta
 def compartir_proyecto(request, proj_id):
     """Genera un enlace público firmado (sin necesidad de login) con información
-    de solo lectura del proyecto, previa verificación de una contraseña compartida.
-    El token se firma criptográficamente y además queda registrado en
-    ProjectShareLink, de modo que eliminarlo revoca el acceso al enlace."""
+    de solo lectura del proyecto, protegido por una contraseña individual que el
+    Editor define al crearlo. El token se firma criptográficamente y además
+    queda registrado en ProjectShareLink para poder revocarlo al eliminarlo."""
     org, project = _get_project_for_share(request, proj_id)
     if org is None:
         return JsonResponse({'ok': False, 'error': 'No hay organización seleccionada.'}, status=400)
@@ -2184,17 +2181,16 @@ def compartir_proyecto(request, proj_id):
         return JsonResponse({'ok': False, 'error': 'Método no permitido.'}, status=405)
 
     password = request.POST.get('password', '')
-    if password != PROJECT_SHARE_PASSWORD:
-        debug_event(
-            "proyecto.compartir.acceso_denegado",
-            user_id=request.user.id,
-            org_id=org.id,
-            project_id=project.id,
-        )
-        return JsonResponse({'ok': False, 'error': 'Contraseña incorrecta.'}, status=403)
+    if not password.strip():
+        return JsonResponse({'ok': False, 'error': 'Debe establecer una contraseña para el enlace.'}, status=400)
 
     token = signing.dumps({'proj_id': project.id}, salt=PROJECT_SHARE_SALT)
-    link = ProjectShareLink.objects.create(project=project, token=token, created_by=request.user)
+    link = ProjectShareLink.objects.create(
+        project=project,
+        token=token,
+        password_hash=make_password(password),
+        created_by=request.user,
+    )
     public_url = request.build_absolute_uri(reverse('proyecto_publico', kwargs={'token': token}))
 
     debug_event(
@@ -2218,22 +2214,14 @@ def compartir_proyecto(request, proj_id):
 
 
 @login_required
+@viewer_restricted
 @requiere_cuenta
 def listar_enlaces_compartidos(request):
-    """Verifica la contraseña compartida y, si es correcta, devuelve TODOS los
-    enlaces públicos generados para los proyectos a los que el usuario tiene
-    acceso individual (ProjectUserAccess), sin importar la organización
-    seleccionada actualmente ni el proyecto desde el que se abrió el modal."""
-    if request.method != 'POST':
+    """Devuelve todos los enlaces públicos generados para los proyectos a los
+    que el Editor tiene acceso individual (ProjectUserAccess), sin pedir
+    contraseña previa ni depender de la organización seleccionada."""
+    if request.method != 'GET':
         return JsonResponse({'ok': False, 'error': 'Método no permitido.'}, status=405)
-
-    password = request.POST.get('password', '')
-    if password != PROJECT_SHARE_PASSWORD:
-        debug_event(
-            "proyecto.compartir.listado.acceso_denegado",
-            user_id=request.user.id,
-        )
-        return JsonResponse({'ok': False, 'error': 'Contraseña incorrecta.'}, status=403)
 
     links_qs = ProjectShareLink.objects.filter(
         project__user_accesses__user=request.user
@@ -2251,12 +2239,11 @@ def listar_enlaces_compartidos(request):
 
 
 @login_required
+@viewer_restricted
 @requiere_cuenta
 def eliminar_enlace_compartido(request, link_id):
     """Elimina (revoca) un enlace público de proyecto previamente generado.
-    Permitido para cualquier proyecto al que el usuario tenga acceso individual,
-    sin depender de la organización seleccionada en ese momento (la tabla de
-    enlaces ahora abarca todos los proyectos del usuario, no solo el actual)."""
+    Permitido para cualquier proyecto al que el Editor tenga acceso individual."""
     link = get_object_or_404(
         ProjectShareLink.objects.filter(project__user_accesses__user=request.user),
         id=link_id,
@@ -2278,9 +2265,8 @@ def eliminar_enlace_compartido(request, link_id):
 
 def proyecto_publico(request, token):
     """Vista pública (sin login) de solo lectura de un proyecto, accesible solo
-    mediante un enlace firmado generado desde compartir_proyecto. No requiere
-    sesión ni organización seleccionada: expone datos de TODAS las organizaciones
-    con acceso al proyecto, igual que detalle_proyecto."""
+    mediante un enlace firmado generado desde compartir_proyecto tras validar la
+    contraseña individual asignada al enlace."""
     def enlace_invalido():
         return render(request, 'organizations/enlace_publico_invalido.html', {
             'hide_navbar': True,
@@ -2293,10 +2279,35 @@ def proyecto_publico(request, token):
     except signing.BadSignature:
         return enlace_invalido()
 
-    # Además de la firma, el token debe seguir registrado: esto es lo que
-    # permite revocar el enlace al eliminarlo desde "Compartir Proyecto".
-    if not ProjectShareLink.objects.filter(token=token).exists():
+    # Además de la firma, el token debe seguir registrado y tener contraseña propia.
+    share_link = ProjectShareLink.objects.filter(token=token).first()
+    if not share_link or not share_link.password_hash:
         return enlace_invalido()
+
+    unlocked_links = request.session.get('unlocked_share_links', [])
+    if share_link.id not in unlocked_links:
+        error_message = None
+        status_code = 200
+        if request.method == 'POST':
+            submitted_password = request.POST.get('password', '')
+            if submitted_password and check_password(submitted_password, share_link.password_hash):
+                request.session['unlocked_share_links'] = list(
+                    dict.fromkeys([*unlocked_links, share_link.id])
+                )
+                return redirect('proyecto_publico', token=token)
+            debug_event(
+                "proyecto.compartir.publico.acceso_denegado",
+                project_id=share_link.project_id,
+                link_id=share_link.id,
+            )
+            error_message = 'Contraseña incorrecta.'
+            status_code = 403
+        return render(request, 'organizations/proyecto_publico_acceso.html', {
+            'hide_navbar': True,
+            'hide_sidebar': True,
+            'wide_layout': True,
+            'error_message': error_message,
+        }, status=status_code)
 
     project = get_object_or_404(Project, id=data.get('proj_id'))
 

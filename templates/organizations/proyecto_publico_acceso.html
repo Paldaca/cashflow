@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Acceso a Proyecto Compartido{% endblock %}
+
+{% block content %}
+<div class="cf-flex cf-items-center cf-justify-center" style="min-height: 70vh;">
+    <div class="cf-card" style="max-width: 440px; width: 100%;">
+        <div class="cf-card__body cf-p-5">
+            <div class="cf-text-center cf-mb-4">
+                <i class="fa-solid fa-lock cf-text-primary cf-mb-3" style="font-size: 2.25rem;"></i>
+                <h4 class="cf-fw-bold cf-mb-2">Acceso a Proyecto Compartido</h4>
+                <p class="cf-text-muted cf-fs-sm cf-mb-0">
+                    Ingrese la contraseña proporcionada por quien compartió este enlace para visualizar el proyecto.
+                </p>
+            </div>
+            {% if error_message %}
+            <div class="cf-alert cf-alert--danger cf-mb-3">{{ error_message }}</div>
+            {% endif %}
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="cf-form-group">
+                    <label class="cf-label" for="id_share_access_password">Contraseña</label>
+                    <input type="password" name="password" id="id_share_access_password" class="cf-input" placeholder="Ingrese la contraseña" autocomplete="current-password" required autofocus>
+                </div>
+                <button type="submit" class="cf-btn cf-btn--primary" style="width: 100%;">
+                    <i class="fa-solid fa-unlock"></i> Ver Proyecto
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

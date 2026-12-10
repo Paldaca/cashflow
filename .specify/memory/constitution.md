@@ -99,8 +99,8 @@
 
 ## 7. Seguridad (Secretos, Autenticación, Autorización y Validación)
 
-- **R7.1 — Configuración sensible por variables de entorno:** En producción (`DJANGO_ENV=production`), `SECRET_KEY`, `DEBUG=0`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, credenciales `DB_*` y credenciales `EMAIL_*` **deben** inyectarse mediante variables de entorno y **no deben** versionarse archivos `.env` reales en el repositorio.
-  - *Evidencia:* `.env.example` (líneas 1-62) y `CashFlow/settings.py` (líneas 11-58, 205-225).
+- **R7.1 — Configuración sensible por variables de entorno:** En producción (`DJANGO_ENV=production`), `SECRET_KEY`, `DEBUG=0`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, credenciales `DB_*` y credenciales `EMAIL_*` **deben** inyectarse mediante variables de entorno, **no deben** existir contraseñas o credenciales literales por defecto en `CashFlow/settings.py`, `CashFlow/db.py`, `create_superuser.py` ni vistas de aplicación, y **no deben** versionarse archivos `.env` reales en el repositorio. El arranque en producción **debe** rechazar una `SECRET_KEY` vacía o con prefijo `django-insecure-` (usando clave efímera únicamente durante `collectstatic` en build de Docker).
+  - *Evidencia:* `.env.example` (líneas 1-64), `CashFlow/settings.py` (`resolve_secret_key`), `CashFlow/db.py`, `create_superuser.py` y `Dockerfile` (línea 35).
 - **R7.2 — Protección CSRF y validación de redirecciones abiertas:** Todo formulario o petición mutante `POST` **debe** exigir verificación CSRF activa (`CsrfViewMiddleware`), y toda redirección basada en `next` o `HTTP_REFERER` **debe** validarse con `url_has_allowed_host_and_scheme` restringido al host actual antes de redirigir.
   - *Evidencia:* `CashFlow/settings.py` (línea 83), `accounts/decorators.py` (líneas 24-28), `organizations/views.py` (`_safe_next_url`, línea 1189) y `organizations/test_categorias_configuracion.py` (`test_next_arbitrario_no_redirige_fuera`, línea 117).
 - **R7.3 — Restricción estricta de escritura para rol `Viewer`:** Toda vista de creación, edición o eliminación en el espacio de organizaciones **debe** estar protegida con `@login_required` y `@viewer_restricted`, bloqueando a cualquier usuario autenticado no-superusuario cuyo `Profile.edit` sea `'Viewer'` (insensible a mayúsculas y espacios).
@@ -109,8 +109,8 @@
   - *Evidencia:* `organizations/views.py` (`_transacciones_accesibles`, línea 1198; `_foto_accesible`, línea 1385; `_get_project_for_share`, línea 2157) y `organizations/photos.py` (`eliminar_fotos`, líneas 218-227).
 - **R7.5 — Entrega autenticada y sanitización binaria de archivos subidos:** Los archivos en `MEDIA_ROOT` **no deben** servirse mediante una ruta estática pública sin autenticación; toda foto subida **debe** superar validación de tamaño máximo, extensión, MIME, verificación estructural con Pillow (`Image.verify()`, incluyendo bloqueo de `DecompressionBombError`), renombrarse con `UUID` y recomprimirse íntegramente a JPEG eliminando metadatos EXIF.
   - *Evidencia:* `CashFlow/urls.py` (ausencia de `static(settings.MEDIA_URL, ...)`), `organizations/models.py` (`transaction_photo_path`, líneas 170-188), `organizations/photos.py` (`validar_foto`, `procesar_foto`, líneas 58-187) y `organizations/views.py` (`ver_foto_transaccion`, línea 1406).
-- **R7.6 — Doble validación y revocabilidad de enlaces públicos:** El acceso sin login a `proyecto_publico` **debe** exigir simultáneamente una firma criptográfica válida (`django.core.signing` con `PROJECT_SHARE_SALT`) **y** la existencia del token activo en `ProjectShareLink`, devolviendo HTTP `404` si la firma es inválida o el enlace fue revocado.
-  - *Evidencia:* `organizations/models.py` (`ProjectShareLink`, líneas 236-251) y `organizations/views.py` (`proyecto_publico`, líneas 2279-2315).
+- **R7.6 — Triple validación, contraseña por enlace y revocabilidad de enlaces públicos:** La creación, listado y revocación de `ProjectShareLink` **deben** restringirse a usuarios `Editor` con `@viewer_restricted`. El acceso sin login a `proyecto_publico` **debe** exigir simultáneamente: (1) firma criptográfica válida (`django.core.signing` con `PROJECT_SHARE_SALT`), (2) existencia del registro activo en `ProjectShareLink` con `password_hash` no vacío (devolviendo HTTP `404` si falla cualquiera de ambos) y (3) verificación de la contraseña específica del enlace con `check_password` persistida en la sesión del visitante (`unlocked_share_links`).
+  - *Evidencia:* `organizations/models.py` (`ProjectShareLink`, líneas 236-254) y `organizations/views.py` (`compartir_proyecto`, `listar_enlaces_compartidos`, `eliminar_enlace_compartido`, `proyecto_publico`).
 - **R7.7 — Control de framing mediante CSP `frame-ancestors`:** Cuando `PALDACA_FRAME_ANCESTORS` esté configurado, las respuestas HTTP **deben** incluir la cabecera `Content-Security-Policy: frame-ancestors ...` con keywords CSP normalizados entre comillas simples (`'self'`) restringiendo qué orígenes pueden embeber la aplicación.
   - *Evidencia:* `paldaca_embed/embed.py` (`_normalizar_frame_ancestors`, `_apply_frame_headers`, líneas 51-62, 182-194) y `paldaca_embed/tests/test_embed.py` (líneas 19-60).
 
@@ -166,21 +166,16 @@ Esta sección documenta hallazgos reales del repositorio que representan inconsi
    - `CashFlow/settings.py` (línea 39) y `build.sh`: incluyen `.onrender.com` en el fallback de `ALLOWED_HOSTS` y un script de build estilo Render (`migrate --fake-initial`).
 2. **Archivo `.gitignore` con delimitadores Markdown literales y base SQLite versionada:**
    `.gitignore` contiene literalmente ```` ``` ```` en las líneas 1 y 43, no incluye `.pytest_cache/` ni `.env`, y el archivo `test_db.sqlite3` se encuentra versionado en Git.
-3. **Secretos y credenciales de respaldo hardcodeados en código fuente:**
-   - `organizations/views.py` (línea 2154): `PROJECT_SHARE_PASSWORD = "CashFlow-Compartir-2026"` está hardcodeada en el código fuente como contraseña compartida para generar/listar enlaces públicos de proyectos.
-   - `CashFlow/db.py` (líneas 26-27): valores por defecto `USER='RAG'` y `PASSWORD='12345'` cuando no se definen variables de entorno y `DJANGO_USE_SQLITE=0`.
-   - `create_superuser.py` (líneas 11-13): credenciales fijas `admin` / `paldaca123`.
-   - `CashFlow/settings.py` (líneas 25-28): fallback `'django-insecure-dev-only-change-in-production'` para `SECRET_KEY` incluso si `DJANGO_ENV=production` y la variable `SECRET_KEY` se omite.
-4. **Duplicación parcial de lógica de conversión cambiaria:**
+3. **Duplicación parcial de lógica de conversión cambiaria:**
    La conversión dual Bs./USD se implementa en `organizations/amounts.py::apply_dual_currency_amounts` (usada en `TransactionForm.clean`), pero se reimplementa con variaciones locales en `ValuationForm.clean` (`organizations/forms.py`, líneas 328-331) y en `superadmin_panel/views.py::_resolve_account_amounts` (líneas 112-121, usando `Decimal.quantize` en lugar de `round`).
-5. **Dependencias sin versión fijada o potencialmente huérfanas en `requirements.txt`:**
+4. **Dependencias sin versión fijada o potencialmente huérfanas en `requirements.txt`:**
    - `pytest` y `pytest-django` (líneas 38-39) son las únicas dependencias sin versión fijada (`==`), además de instalarse también en la imagen de producción (`Dockerfile`, línea 27).
    - Paquetes como `pyHanko`, `pyhanko-certvalidator`, `pypdf`, `arabic-reshaper`, `python-bidi`, `cssselect2`, `html5lib`, `tinycss2`, `lxml`, `oscrypto` y `PyMySQL` figuran en `requirements.txt` sin importaciones directas en el código actual de la aplicación (posibles dependencias transitivas congeladas con `pip freeze` de una librería previa como `xhtml2pdf`).
-6. **Administración de `CostCenter` limitada actualmente a Django Admin:**
+5. **Administración de `CostCenter` limitada actualmente a Django Admin:**
    El modelo `CostCenter` (`organizations/models.py`, líneas 115-126) se consume en transacciones, filtros, dashboard y reportes, pero hoy carece de vistas CRUD en `organizations` o `superadmin_panel` (solo está registrado en `organizations/admin.py`). Su gestión por organización en `superadmin_panel` está prevista como una feature nueva futura.
-7. **Monolito de vistas en `organizations/views.py` e imports a mitad de archivo:**
+6. **Monolito de vistas en `organizations/views.py` e imports a mitad de archivo:**
    `organizations/views.py` supera las 2.570 líneas e incluye un bloque de `import` en la línea 386 (con `from reportlab.lib import colors` duplicado en las líneas 388 y 397), además de comprobaciones redundantes `if daily_rate <= 0` seguidas de `if daily_rate < 0` en `organizations/forms.py` (líneas 123-130 y 319-326).
-8. **Playbook SSO pendiente de implementación:**
+7. **Playbook SSO pendiente de implementación:**
    `docs/PALDACA_SSO.md` documenta el diseño futuro de SSO federado (`paldaca_sso`), aún no implementado en código.
 
 ---

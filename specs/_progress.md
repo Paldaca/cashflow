@@ -53,6 +53,10 @@
 4. **2026-12-09 (Feature `011-notificaciones-actualizaciones` — Diseño SDD e Implementación):**
    - Confirmado por el usuario el diseño propuesto (gestión en `/superadmin/actualizaciones/`, toast exclusivo para usuarios regulares hasta pulsar `×`).
    - Implementados modelos `SystemUpdateNotice`/`SystemUpdateDismissal`, migraciones `0003` y `0004` (semilla `"Novedad: Implementadas mejoras de estabilidad en CashFlow :)"`), context processor, endpoint de cierre, UI toast, gestión en `superadmin_panel` y `accounts/test_update_toast.py`.
+5. **2026-12-10 (Riesgo HIGH #1 — Endurecimiento de secretos y nuevo flujo de enlaces compartidos en `007`):**
+   - Actualizada `constitution.md` (`R7.1`, `R7.6`, retirada de Sección 11.3 resuelta) y `specs/007-proyectos-valuaciones-y-enlaces-publicos/` (`spec.md`, `plan.md`, `tasks.md`).
+   - Eliminados fallbacks/credenciales literales en `CashFlow/settings.py` (exige `SECRET_KEY` válida en producción), `CashFlow/db.py`, `create_superuser.py` (lee `DJANGO_SUPERUSER_*` del entorno) y `organizations/views.py` (`PROJECT_SHARE_PASSWORD`).
+   - Implementado flujo de enlaces compartidos exclusivo para `Editor` (`@viewer_restricted`, botón/modal ocultos para `Viewer`), sin contraseña maestra al abrir el modal y con contraseña obligatoria por enlace (`ProjectShareLink.password_hash`) verificada al receptor en `proyecto_publico`.
 
 ## Elementos `[NEEDS CLARIFICATION]` Abiertos
 

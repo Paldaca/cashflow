@@ -57,9 +57,11 @@
             <i class="fa-solid fa-plus"></i> Añadir Valuación
         </button>
         {% endif %}
+        {% if not user_is_viewer %}
         <button type="button" class="cf-btn cf-btn--outline-primary" data-cf-modal="shareProjectModal" onclick="resetShareProjectForm()">
             <i class="fa-solid fa-share-nodes"></i> Compartir Proyecto
         </button>
+        {% endif %}
     </div>
 </div>
 
@@ -555,6 +557,7 @@
 </div>
 {% endif %}
 
+{% if not user_is_viewer %}
 <div class="cf-modal" id="shareProjectModal" tabindex="-1" aria-hidden="true">
     <div class="cf-modal__backdrop"></div>
     <div class="cf-modal__dialog cf-modal__dialog--lg">
@@ -563,64 +566,56 @@
             <button type="button" class="cf-modal__close" data-cf-dismiss="modal">&times;</button>
         </div>
         <div class="cf-modal__body">
-            <!-- Paso 1: contraseña (la tabla de enlaces no se carga ni se muestra hasta verificarla) -->
-            <div id="shareProjectLockedSection">
-                <p class="cf-text-muted cf-fs-sm cf-mb-3">
-                    Ingrese la contraseña para ver y administrar los enlaces públicos de solo lectura
-                    de sus proyectos.
-                </p>
-                <form id="shareProjectForm">
-                    {% csrf_token %}
-                    <div class="cf-form-group">
-                        <label class="cf-label">Contraseña</label>
-                        <input type="password" id="shareProjectPassword" class="cf-input" placeholder="Ingrese la contraseña" autocomplete="off">
-                    </div>
-                    <div id="shareProjectError" class="cf-alert cf-alert--danger cf-hidden cf-mt-2 cf-mb-0"></div>
-                </form>
-            </div>
-
-            <!-- Paso 2: desbloqueado -->
-            <div id="shareProjectUnlockedSection" class="cf-hidden">
-                <p class="cf-text-muted cf-fs-sm cf-mb-3">
-                    Cualquier persona con un enlace podrá ver el resumen financiero, los gráficos y las
-                    transacciones de ese proyecto, sin necesidad de iniciar sesión.
-                </p>
-                <div class="cf-flex cf-justify-between cf-items-center cf-mb-3">
-                    <h6 class="cf-fw-bold cf-mb-0">Enlaces compartidos</h6>
-                    <button type="button" class="cf-btn cf-btn--sm cf-btn--primary" id="shareProjectGenerateBtn">
-                        <i class="fa-solid fa-plus"></i> Generar Enlace para "{{ project.name }}"
-                    </button>
-                </div>
-                <div id="shareProjectResult" class="cf-hidden cf-mb-3">
-                    <label class="cf-label">Nuevo enlace público</label>
-                    <div class="cf-input-group">
-                        <input type="text" id="shareProjectLink" class="cf-input" readonly>
-                        <button type="button" class="cf-btn cf-btn--outline" id="shareProjectCopyBtn">
-                            <i class="fa-solid fa-copy"></i> Copiar
+            <p class="cf-text-muted cf-fs-sm cf-mb-3">
+                Establezca una contraseña para crear un enlace público de solo lectura. La persona que reciba el enlace deberá ingresar esa contraseña para acceder al proyecto.
+            </p>
+            <form id="shareProjectForm" class="cf-mb-3">
+                {% csrf_token %}
+                <div class="cf-form-group cf-mb-2">
+                    <label class="cf-label" for="shareProjectPassword">Contraseña para el nuevo enlace</label>
+                    <div class="cf-flex cf-gap-2" style="flex-wrap: wrap;">
+                        <input type="password" id="shareProjectPassword" class="cf-input" style="flex: 1 1 220px;" placeholder="Contraseña requerida por quien reciba el enlace" autocomplete="new-password" required>
+                        <button type="button" class="cf-btn cf-btn--primary" id="shareProjectGenerateBtn">
+                            <i class="fa-solid fa-plus"></i> Generar Enlace para "{{ project.name }}"
                         </button>
                     </div>
                 </div>
-                <div class="cf-table-wrap">
-                    <table class="cf-table" id="shareLinksTable">
-                        <thead>
-                            <tr>
-                                <th>Proyecto</th>
-                                <th>Enlace</th>
-                                <th>Creado</th>
-                                <th class="cf-text-end cf-pe-4">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="shareLinksTableBody"></tbody>
-                    </table>
+                <div id="shareProjectError" class="cf-alert cf-alert--danger cf-hidden cf-mt-2 cf-mb-0"></div>
+            </form>
+
+            <div id="shareProjectResult" class="cf-hidden cf-mb-3">
+                <label class="cf-label">Nuevo enlace público</label>
+                <div class="cf-input-group">
+                    <input type="text" id="shareProjectLink" class="cf-input" readonly>
+                    <button type="button" class="cf-btn cf-btn--outline" id="shareProjectCopyBtn">
+                        <i class="fa-solid fa-copy"></i> Copiar
+                    </button>
                 </div>
+            </div>
+
+            <div class="cf-flex cf-justify-between cf-items-center cf-mb-2">
+                <h6 class="cf-fw-bold cf-mb-0">Enlaces compartidos</h6>
+            </div>
+            <div class="cf-table-wrap">
+                <table class="cf-table" id="shareLinksTable">
+                    <thead>
+                        <tr>
+                            <th>Proyecto</th>
+                            <th>Enlace</th>
+                            <th>Creado</th>
+                            <th class="cf-text-end cf-pe-4">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shareLinksTableBody"></tbody>
+                </table>
             </div>
         </div>
         <div class="cf-modal__footer">
             <button type="button" class="cf-btn cf-btn--secondary" data-cf-dismiss="modal">Cerrar</button>
-            <button type="button" class="cf-btn cf-btn--primary" id="shareProjectSubmitBtn">Ver Enlaces</button>
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -645,29 +640,47 @@
         currentPath: "{{ request.get_full_path|escapejs }}"
     });
 
-    // --- Compartir Proyecto (enlace público de solo lectura) ---
-    // La contraseña se verifica una vez por apertura del modal; mientras el
-    // modal permanece abierto se reutiliza en memoria para "Generar Enlace"
-    // sin volver a pedirla, pero el servidor la sigue validando en cada
-    // llamada (compartir_proyecto / listar_enlaces_compartidos).
-    let verifiedSharePassword = null;
+    {% if not user_is_viewer %}
+    // --- Compartir Proyecto (enlace público con contraseña individual, solo Editor) ---
+    function loadShareLinks() {
+        const tbody = document.getElementById('shareLinksTableBody');
+        const errorBox = document.getElementById('shareProjectError');
+        if (!tbody) return;
+
+        tbody.innerHTML = '<tr><td colspan="4" class="cf-text-center cf-py-3 cf-text-muted cf-fs-sm">Cargando enlaces...</td></tr>';
+
+        fetch("{% url 'listar_enlaces_compartidos' %}")
+            .then(r => r.json())
+            .then(data => {
+                if (data.ok) {
+                    renderShareLinksTable(data.links);
+                } else {
+                    tbody.innerHTML = '';
+                    if (errorBox) {
+                        errorBox.textContent = data.error || 'No se pudieron cargar los enlaces.';
+                        errorBox.classList.remove('cf-hidden');
+                    }
+                }
+            })
+            .catch(() => {
+                tbody.innerHTML = '';
+                if (errorBox) {
+                    errorBox.textContent = 'Ocurrió un error al cargar los enlaces.';
+                    errorBox.classList.remove('cf-hidden');
+                }
+            });
+    }
 
     window.resetShareProjectForm = function () {
-        verifiedSharePassword = null;
         const passwordField = document.getElementById('shareProjectPassword');
         const errorBox = document.getElementById('shareProjectError');
         const resultBox = document.getElementById('shareProjectResult');
-        const lockedSection = document.getElementById('shareProjectLockedSection');
-        const unlockedSection = document.getElementById('shareProjectUnlockedSection');
-        const submitBtn = document.getElementById('shareProjectSubmitBtn');
-        const tbody = document.getElementById('shareLinksTableBody');
+        const linkField = document.getElementById('shareProjectLink');
         if (passwordField) passwordField.value = '';
+        if (linkField) linkField.value = '';
         if (errorBox) { errorBox.classList.add('cf-hidden'); errorBox.textContent = ''; }
         if (resultBox) resultBox.classList.add('cf-hidden');
-        if (lockedSection) lockedSection.classList.remove('cf-hidden');
-        if (unlockedSection) unlockedSection.classList.add('cf-hidden');
-        if (submitBtn) submitBtn.classList.remove('cf-hidden');
-        if (tbody) tbody.innerHTML = '';
+        loadShareLinks();
     };
 
     function renderShareLinksTable(links) {
@@ -707,74 +720,69 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        const submitBtn = document.getElementById('shareProjectSubmitBtn');
         const generateBtn = document.getElementById('shareProjectGenerateBtn');
+        const shareForm = document.getElementById('shareProjectForm');
         const copyBtn = document.getElementById('shareProjectCopyBtn');
         const csrfInput = document.querySelector('#shareProjectForm input[name="csrfmiddlewaretoken"]');
 
-        if (submitBtn) {
-            submitBtn.addEventListener('click', function () {
-                const passwordField = document.getElementById('shareProjectPassword');
-                const errorBox = document.getElementById('shareProjectError');
-                const lockedSection = document.getElementById('shareProjectLockedSection');
-                const unlockedSection = document.getElementById('shareProjectUnlockedSection');
+        function generateShareLink() {
+            const passwordField = document.getElementById('shareProjectPassword');
+            const errorBox = document.getElementById('shareProjectError');
+            const resultBox = document.getElementById('shareProjectResult');
+            const linkField = document.getElementById('shareProjectLink');
+            if (!passwordField) return;
 
+            if (errorBox) {
                 errorBox.classList.add('cf-hidden');
+                errorBox.textContent = '';
+            }
 
-                const formData = new FormData();
-                formData.append('password', passwordField.value);
+            const passwordValue = passwordField.value || '';
+            if (!passwordValue.trim()) {
+                if (errorBox) {
+                    errorBox.textContent = 'Debe establecer una contraseña para el enlace.';
+                    errorBox.classList.remove('cf-hidden');
+                }
+                passwordField.focus();
+                return;
+            }
 
-                fetch("{% url 'listar_enlaces_compartidos' %}", {
-                    method: 'POST',
-                    headers: { 'X-CSRFToken': csrfInput ? csrfInput.value : '' },
-                    body: formData
-                })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.ok) {
-                            verifiedSharePassword = passwordField.value;
-                            passwordField.value = '';
-                            lockedSection.classList.add('cf-hidden');
-                            unlockedSection.classList.remove('cf-hidden');
-                            submitBtn.classList.add('cf-hidden');
-                            renderShareLinksTable(data.links);
-                        } else {
-                            errorBox.textContent = data.error || 'No se pudo verificar la contraseña.';
-                            errorBox.classList.remove('cf-hidden');
-                        }
-                    })
-                    .catch(() => {
-                        errorBox.textContent = 'Ocurrió un error al verificar la contraseña.';
+            const formData = new FormData();
+            formData.append('password', passwordValue);
+
+            fetch("{% url 'compartir_proyecto' project.id %}", {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfInput ? csrfInput.value : '' },
+                body: formData
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        passwordField.value = '';
+                        linkField.value = data.url;
+                        resultBox.classList.remove('cf-hidden');
+                        if (data.link) addShareLinkRow(data.link);
+                    } else if (errorBox) {
+                        errorBox.textContent = data.error || 'No se pudo generar el enlace.';
                         errorBox.classList.remove('cf-hidden');
-                    });
-            });
+                    }
+                })
+                .catch(() => {
+                    if (errorBox) {
+                        errorBox.textContent = 'Ocurrió un error al generar el enlace.';
+                        errorBox.classList.remove('cf-hidden');
+                    }
+                });
         }
 
         if (generateBtn) {
-            generateBtn.addEventListener('click', function () {
-                const resultBox = document.getElementById('shareProjectResult');
-                const linkField = document.getElementById('shareProjectLink');
-                if (!verifiedSharePassword) return;
+            generateBtn.addEventListener('click', generateShareLink);
+        }
 
-                const formData = new FormData();
-                formData.append('password', verifiedSharePassword);
-
-                fetch("{% url 'compartir_proyecto' project.id %}", {
-                    method: 'POST',
-                    headers: { 'X-CSRFToken': csrfInput ? csrfInput.value : '' },
-                    body: formData
-                })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.ok) {
-                            linkField.value = data.url;
-                            resultBox.classList.remove('cf-hidden');
-                            if (data.link) addShareLinkRow(data.link);
-                        } else {
-                            alert(data.error || 'No se pudo generar el enlace.');
-                        }
-                    })
-                    .catch(() => alert('Ocurrió un error al generar el enlace.'));
+        if (shareForm) {
+            shareForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                generateShareLink();
             });
         }
 
@@ -819,6 +827,7 @@
             })
             .catch(() => alert('Ocurrió un error al eliminar el enlace.'));
     };
+    {% endif %}
 
     // --- Gráficos ApexCharts ---
     document.addEventListener('DOMContentLoaded', function () {

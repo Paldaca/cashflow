@@ -6,6 +6,7 @@ En producción: `DJANGO_ENV=production` y variables de entorno para BD y SECRET_
 """
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 
 # Entorno: development | production
 DJANGO_ENV = os.environ.get('DJANGO_ENV', 'development').lower()
@@ -22,10 +23,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # -----------------------------------------------------------------------------
 # Seguridad
 # -----------------------------------------------------------------------------
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-dev-only-change-in-production',
-)
+DEV_INSECURE_SECRET_KEY = 'django-insecure-dev-only-change-in-production'
+
+
+def resolve_secret_key(env=None, is_development=True):
+    """Obtiene SECRET_KEY desde el entorno y rechaza claves vacías o inseguras en producción."""
+    source = os.environ if env is None else env
+    key = (source.get('SECRET_KEY') or '').strip()
+    if is_development:
+        return key or DEV_INSECURE_SECRET_KEY
+    if not key or key.startswith('django-insecure-'):
+        raise ImproperlyConfigured(
+            "En producción (DJANGO_ENV=production) debe definir una SECRET_KEY "
+            "segura mediante variable de entorno."
+        )
+    return key
+
+
+SECRET_KEY = resolve_secret_key(is_development=IS_DEVELOPMENT)
 
 DEBUG = os.environ.get('DEBUG', '1' if IS_DEVELOPMENT else '0').lower() in ('1', 'true', 'yes')
 

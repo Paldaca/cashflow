@@ -30,9 +30,9 @@ COPY . .
 
 RUN mkdir -p /app/logs /app/staticfiles /app/media
 
-# collectstatic no requiere conexión a la BD, solo SECRET_KEY (usa el valor
-# por defecto de settings.py si no se pasa uno en build-time).
-RUN python manage.py collectstatic --noinput
+# collectstatic no requiere conexión a la BD, solo una SECRET_KEY efímera en
+# build-time (en runtime producción settings.py exige la SECRET_KEY real).
+RUN SECRET_KEY=build-only-collectstatic python manage.py collectstatic --noinput
 
 RUN chmod +x /app/docker/entrypoint.sh
 

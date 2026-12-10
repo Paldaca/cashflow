@@ -1,16 +1,16 @@
 # Especificación: Proyectos, Valuaciones y Enlaces Públicos Compartidos (`007-proyectos-valuaciones-y-enlaces-publicos`)
 
 ## 1. Resumen y Problema que Resuelve
-Permite gestionar proyectos financieros que pueden pertenecer a una organización y compartirse de forma selectiva con otras organizaciones y usuarios específicos, realizar el seguimiento de su presupuesto mediante valuaciones (contratos/hitos de cobro), analizar su desempeño agregado con KPIs y gráficos interactivos independientemente de qué organización registró cada gasto o ingreso, y emitir enlaces públicos de solo lectura (sin login y revocables) protegidos por firma criptográfica y contraseña compartida de habilitación.
+Permite gestionar proyectos financieros que pueden pertenecer a una organización y compartirse de forma selectiva con otras organizaciones y usuarios específicos, realizar el seguimiento de su presupuesto mediante valuaciones (contratos/hitos de cobro), analizar su desempeño agregado con KPIs y gráficos interactivos independientemente de qué organización registró cada gasto o ingreso, y emitir (exclusivamente por usuarios `Editor`) enlaces públicos de solo lectura (sin login y revocables) protegidos por firma criptográfica y una contraseña individual definida al crear cada enlace para el destinatario.
 
 ---
 
 ## 2. Usuarios y Actores
 - **Usuario `Editor` (de organización dueña o compartida con `ProjectUserAccess`):**
   - En proyectos propios de la organización activa: puede crear, editar y eliminar proyectos.
-  - En cualquier proyecto accesible (propio o compartido): puede gestionar valuaciones (crear, editar, eliminar), registrar/editar/eliminar transacciones asociadas al proyecto y generar/listar/revocar enlaces públicos.
-- **Usuario `Viewer` (con `ProjectUserAccess`):** Puede consultar el listado de proyectos accesibles, su detalle completo, valuaciones, gráficos y transacciones, y acceder a los modales de generar/listar enlaces públicos (nota: `compartir_proyecto`, `listar_enlaces_compartidos` y `eliminar_enlace_compartido` no aplican `@viewer_restricted`), pero no puede crear/editar/eliminar proyectos, valuaciones ni transacciones.
-- **Visitante externo sin login:** Puede visualizar la vista de solo lectura `/proyectos/compartido/<token>/` cuando posee un enlace firmado vigente y no revocado.
+  - En cualquier proyecto accesible (propio o compartido): puede gestionar valuaciones (crear, editar, eliminar), registrar/editar/eliminar transacciones asociadas al proyecto y abrir el modal de compartición directamente (sin contraseña maestra) para listar enlaces existentes, generar enlaces nuevos definiendo una contraseña por enlace o revocar enlaces.
+- **Usuario `Viewer` (con `ProjectUserAccess`):** Puede consultar el listado de proyectos accesibles, su detalle completo, valuaciones, gráficos y transacciones, pero **no** visualiza el botón ni el modal `"Compartir Proyecto"`, y queda bloqueado por `@viewer_restricted` en creación/edición/eliminación de proyectos, valuaciones, transacciones y gestión de enlaces compartidos.
+- **Visitante externo sin login:** Puede acceder a `/proyectos/compartido/<token>/` cuando posee un enlace firmado vigente, no revocado y con contraseña configurada (`password_hash`), tras superar la pantalla de ingreso de la contraseña definida por el `Editor` para ese enlace.
 - **Superadministrador (`is_superuser`):** Gestiona la matriz de accesos de proyectos entre organizaciones y miembros desde `/superadmin/proyectos/` (feature `009-panel-superadmin`).
 
 ---
@@ -22,7 +22,7 @@ Permite gestionar proyectos financieros que pueden pertenecer a una organizació
 - Restringir la edición y eliminación de la entidad `Project` exclusivamente a la organización propietaria (`project.organization == org`).
 - Consolidar en `detalle_proyecto` todas las transacciones vinculadas al proyecto sin importar cuál de las organizaciones con acceso las registró, calculando KPIs por pista monetaria (`BS`, `USD`, `EUR`), saldo pendiente, gráficos ApexCharts en modo BCV y balances totales en el listado de proyectos.
 - Gestionar valuaciones (`Valuation`) con conversión dual `USD`/`BS` y barra de progreso (`covered / amount`, tope `100%`) calculada con los ingresos positivos asociados a cada valuación.
-- Emitir enlaces públicos firmados (`django.core.signing`) y persistidos en `ProjectShareLink`, previa verificación de contraseña compartida, permitiendo listarlos y revocarlos en tiempo real.
+- Emitir enlaces públicos firmados (`django.core.signing`) y persistidos en `ProjectShareLink`, restringidos a usuarios `Editor` (sin contraseña maestra previa) y protegidos cada uno con un hash de contraseña propio (`make_password`) exigido al destinatario al abrir el enlace, permitiendo listarlos y revocarlos en tiempo real.
 
 ### No-Objetivos
 - Compartir proyectos con otras organizaciones o asignar usuarios (`ProjectOrganizationAccess`, `ProjectUserAccess`) desde la UI de organizaciones regulares (se administra en `/superadmin/proyectos/` o `/admin/`).
@@ -73,21 +73,21 @@ Como usuario `Editor` con acceso al proyecto, quiero definir valuaciones en USD/
   - **When** se renderiza `detalle_proyecto` (para `Editor` o `Viewer`),
   - **Then** la sección `"Gestionar Valuaciones"` muestra cada valuación con `covered_usd` (suma de `amount_usd + real_dollars` en ingresos positivos) y porcentaje `min(round((covered / amount) * 100, 2), 100)`.
 
-### HU-4: Enlaces públicos firmados de solo lectura y revocación
-Como usuario autorizado de un proyecto, quiero generar enlaces públicos revocables protegidos por una contraseña de habilitación para compartir avances del proyecto con externos sin cuenta.
+### HU-4: Enlaces públicos firmados protegidos por contraseña por enlace y revocación
+Como usuario `Editor` autorizado de un proyecto, quiero generar enlaces públicos revocables estableciendo una contraseña específica por cada enlace (sin que el `Viewer` pueda ver ni usar esta opción), para que solo los destinatarios que conozcan esa contraseña puedan consultar el proyecto sin iniciar sesión.
 
-- **CA-4.1 (Generación de enlace público firmado con contraseña de habilitación):**
+- **CA-4.1 (Generación de enlace público con contraseña propia exclusiva para `Editor`):**
   - **Given** un usuario autenticado con acceso al proyecto (`_get_project_for_share`),
-  - **When** envía `POST /proyectos/<proj_id>/compartir/` con `password == PROJECT_SHARE_PASSWORD`,
-  - **Then** se firma un token con `signing.dumps({'proj_id': project.id}, salt=PROJECT_SHARE_SALT)`, se persiste en `ProjectShareLink`, se registra `proyecto.compartir.generado` y se devuelve JSON `200` con la URL pública y metadatos del enlace; si la contraseña es incorrecta, responde `403` registrando `proyecto.compartir.acceso_denegado`.
-- **CA-4.2 (Listado y revocación global de enlaces de proyectos accesibles):**
+  - **When** un `Editor` abre `"Compartir Proyecto"` y envía `POST /proyectos/<proj_id>/compartir/` con una `password` no vacía (sin espacios únicamente), o cuando un `Viewer` visualiza el detalle del proyecto o intenta invocar `compartir_proyecto`,
+  - **Then** al `Editor` se le firma un token con `signing.dumps({'proj_id': project.id}, salt=PROJECT_SHARE_SALT)`, se persiste `ProjectShareLink` con `password_hash = make_password(password)`, se registra `proyecto.compartir.generado` (sin la contraseña) y se devuelve JSON `200` con la URL pública y metadatos; si la contraseña viene vacía o solo espacios, responde `400`; y un `Viewer` no ve el botón/modal `"Compartir Proyecto"` y si invoca el endpoint es bloqueado por `@viewer_restricted`.
+- **CA-4.2 (Listado sin contraseña maestra y revocación exclusiva para `Editor`):**
   - **Given** un usuario autenticado,
-  - **When** envía `POST /proyectos/enlaces/listar/` con la contraseña correcta o `POST /proyectos/enlaces/<link_id>/eliminar/` sobre un enlace de un proyecto con su `ProjectUserAccess`,
-  - **Then** `listar_enlaces_compartidos` devuelve todos los `ProjectShareLink` de los proyectos donde tiene `ProjectUserAccess` (sin depender de la org en sesión), y `eliminar_enlace_compartido` elimina el registro registrando `proyecto.compartir.eliminado` y devolviendo `{"ok": true}`.
-- **CA-4.3 (Acceso público de solo lectura y bloqueo tras revocación o manipulación):**
+  - **When** un `Editor` consulta `GET /proyectos/enlaces/listar/` o envía `POST /proyectos/enlaces/<link_id>/eliminar/` sobre un enlace de un proyecto con su `ProjectUserAccess`, o cuando un `Viewer` intenta acceder a cualquiera de las dos rutas,
+  - **Then** `listar_enlaces_compartidos` devuelve inmediatamente (sin pedir contraseña) todos los `ProjectShareLink` de los proyectos donde el `Editor` tiene `ProjectUserAccess`, `eliminar_enlace_compartido` elimina el registro registrando `proyecto.compartir.eliminado` y devolviendo `{"ok": true}`, y el `Viewer` es bloqueado por `@viewer_restricted`.
+- **CA-4.3 (Verificación de contraseña al receptor y bloqueo tras revocación o manipulación):**
   - **Given** un enlace `/proyectos/compartido/<token>/`,
-  - **When** un visitante anónimo (o usuario logueado) accede al URL,
-  - **Then** si la firma es válida **y** el `token` existe en `ProjectShareLink`, responde `200` con `proyecto_publico.html` sin navbar ni sidebar (`hide_navbar=True`, `hide_sidebar=True`, `wide_layout=True`) mostrando KPIs, 3 gráficos y tabla filtrable/paginada de transacciones de todas las orgs del proyecto; si la firma es inválida o el registro fue eliminado, responde `404` renderizando `enlace_publico_invalido.html`.
+  - **When** un visitante externo (o usuario) accede al URL,
+  - **Then** si la firma es inválida, no existe `ProjectShareLink` o `password_hash` está vacío (enlaces heredados sin contraseña), responde `404` con `enlace_publico_invalido.html`; si es válido pero `link.id` no está en `request.session['unlocked_share_links']`, `GET` muestra el formulario `proyecto_publico_acceso.html` (`200`) y `POST` valida con `check_password`: ante clave incorrecta registra `proyecto.compartir.publico.acceso_denegado` y responde `403` mostrando `"Contraseña incorrecta."`, y ante clave correcta desbloquea el `link.id` en sesión y redirige (`302`) para renderizar `proyecto_publico.html` sin navbar ni sidebar (`hide_navbar=True`, `hide_sidebar=True`, `wide_layout=True`) con KPIs, 3 gráficos y tabla filtrable/paginada de transacciones de todas las orgs del proyecto.
 
 ---
 
@@ -95,11 +95,11 @@ Como usuario autorizado de un proyecto, quiero generar enlaces públicos revocab
 
 ### Requisitos Funcionales
 - **RF-01:** La unicidad de compartición está garantizada en BD por `unique_together = ('project', 'organization')` (`ProjectOrganizationAccess`) y `unique_together = ('user', 'project')` (`ProjectUserAccess`), y la unicidad del token por `ProjectShareLink.token(unique=True)`.
-- **RF-02:** Los endpoints JSON de compartición (`compartir_proyecto`, `listar_enlaces_compartidos`, `eliminar_enlace_compartido`) solo aceptan método `POST` (devolviendo `405` para otros métodos).
+- **RF-02:** `compartir_proyecto` y `eliminar_enlace_compartido` solo aceptan método `POST`, y `listar_enlaces_compartidos` solo acepta método `GET` (devolviendo `405` para otros métodos). Todos ellos requieren `@login_required`, `@viewer_restricted` y `@requiere_cuenta`.
 - **RF-03:** `proyecto_publico` no debe leer ni exigir `request.session['org_id']`, y debe permanecer excluida de redirecciones al shell del Portal (`/proyectos/compartido/` en `PALDACA_EMBED_EXCLUDED_PREFIXES`).
 
 ### Requisitos No Funcionales
-- **RNF-01 (Seguridad criptográfica y revocabilidad):** `signing.dumps` utiliza `SECRET_KEY` + `PROJECT_SHARE_SALT` sin caducidad (`loads` sin `max_age`), pero exige presencia del registro `ProjectShareLink` en BD para revocación inmediata.
+- **RNF-01 (Seguridad criptográfica, contraseñas hasheadas y revocabilidad):** `signing.dumps` utiliza `SECRET_KEY` + `PROJECT_SHARE_SALT` sin caducidad (`loads` sin `max_age`), exige presencia de `ProjectShareLink` con `password_hash` no vacío (almacenado mediante `django.contrib.auth.hashers.make_password`) para revocación inmediata, y la sesión del receptor solo conserva el identificador `link.id` desbloqueado tras verificar `check_password`.
 - **RNF-02 (Rendimiento en listado):** `lista_proyectos` calcula los balances totales por proyecto en una sola consulta mediante subconsultas `OuterRef`/`Subquery` y `Coalesce` por cada pista en `CURRENCY_TRACKS`.
 
 ---
@@ -112,11 +112,9 @@ Como usuario autorizado de un proyecto, quiero generar enlaces públicos revocab
 ---
 
 ## 7. Observaciones sobre Comportamientos Actuales
-1. **Contraseña de compartir proyectos hardcodeada en código:** `PROJECT_SHARE_PASSWORD = "CashFlow-Compartir-2026"` está definida literalmente en `organizations/views.py` (línea 2154).
-2. **Ausencia de `@viewer_restricted` en endpoints de enlaces compartidos (comportamiento transitorio):** `compartir_proyecto`, `listar_enlaces_compartidos` y `eliminar_enlace_compartido` tienen `@login_required` y `@requiere_cuenta`, pero **no** tienen `@viewer_restricted` (y `detalle_proyecto.html` línea 60 muestra el botón `"Compartir Proyecto"` también a usuarios `Viewer`). Decisión confirmada el 2026-12-09: estas acciones deberán restringirse únicamente a `Editor` en un cambio futuro.
-3. **Soporte parcial de Euros en vistas de proyecto:** Aunque el backend (`lista_proyectos`, `detalle_proyecto`, `proyecto_publico`) calcula `EUR` y `kpi_balances.html` sí lo renderiza cuando `has_eur=True`, `templates/organizations/proyectos.html` omite `total_balance_eur`, `detalle_proyecto.html` omite las opciones de reporte `report_type=eur`, y `proyecto_publico.html` (líneas 197-208) omite la rama `amount_eur` en la tabla de transacciones.
-4. **Duplicación de lógica de filtrado/valuaciones:** `detalle_proyecto` y `proyecto_publico` duplican casi íntegramente ~140 líneas de filtrado, paginación y cálculo de progreso de valuaciones, y `ValuationForm.clean()` duplica el cálculo dual de `apply_dual_currency_amounts` (incluyendo el chequeo redundante `if rate < 0:` tras `if rate <= 0:`).
-5. **En `proyecto_publico` se calcula `valuations` pero `proyecto_publico.html` no las renderiza:** Solo se muestran KPIs, los 3 gráficos y la tabla de transacciones.
+1. **Soporte parcial de Euros en vistas de proyecto:** Aunque el backend (`lista_proyectos`, `detalle_proyecto`, `proyecto_publico`) calcula `EUR` y `kpi_balances.html` sí lo renderiza cuando `has_eur=True`, `templates/organizations/proyectos.html` omite `total_balance_eur`, `detalle_proyecto.html` omite las opciones de reporte `report_type=eur`, y `proyecto_publico.html` (líneas 197-208) omite la rama `amount_eur` en la tabla de transacciones.
+2. **Duplicación de lógica de filtrado/valuaciones:** `detalle_proyecto` y `proyecto_publico` duplican casi íntegramente ~140 líneas de filtrado, paginación y cálculo de progreso de valuaciones, y `ValuationForm.clean()` duplica el cálculo dual de `apply_dual_currency_amounts` (incluyendo el chequeo redundante `if rate < 0:` tras `if rate <= 0:`).
+3. **En `proyecto_publico` se calcula `valuations` pero `proyecto_publico.html` no las renderiza:** Solo se muestran KPIs, los 3 gráficos y la tabla de transacciones.
 
 ---
 
