@@ -615,9 +615,11 @@ function initTransacciones(config) {
             try {
                 const originalUrl = new URL(link.href, window.location.origin);
                 
-                // Borrar claves primero para evitar duplicación
-                for (const key of formData.keys()) {
-                    originalUrl.searchParams.delete(key);
+                // Borrar todas las claves del formulario primero (incluidos checkboxes desmarcados)
+                for (const el of filterForm.elements) {
+                    if (el.name) {
+                        originalUrl.searchParams.delete(el.name);
+                    }
                 }
                 
                 // Añadir todos los valores de FormData

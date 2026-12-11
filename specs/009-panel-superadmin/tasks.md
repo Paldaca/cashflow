@@ -47,5 +47,5 @@
 
 - Eliminar el helper muerto `_resolve_account_amounts` en `superadmin_panel/views.py` (líneas 112-121).
 - Alinear el filtro de usuarios elegibles en `organizaciones()` (`is_active=True` o indicador visual de inactivos) con `SuperadminOrganizationWizardForm`.
-- Añadir `debug_event` en mutaciones de usuarios, organizaciones y tasas BCV, e implementar la futura feature de gestión de `CostCenter` por organización dentro de este panel (previa especificación).
+- Añadir `debug_event` en mutaciones de usuarios, organizaciones y tasas BCV (la gestión de `CostCenter` en este panel quedó cubierta en `specs/012-centros-costo-superadmin/`).
 - Añadir pruebas automatizadas en `superadmin_panel/tests.py` para `guardar_usuario`, `actualizar_accesos_organizacion`, `tasas_bcv_api`, `guardar_tasa_bcv` y `auditoria_transacciones`/`auditoria_snapshot`.

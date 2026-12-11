@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from BCV.models import ExchangeRateHistory
-from organizations.models import Organization
+from organizations.models import CostCenter, Organization
 from accounts.models import Profile, SystemUpdateNotice
 
 
@@ -328,3 +328,71 @@ class SystemUpdateNoticeForm(forms.ModelForm):
         if not message:
             raise forms.ValidationError('El mensaje de actualización no puede estar vacío.')
         return message
+
+
+class SuperadminCostCenterForm(forms.ModelForm):
+    """Formulario CRUD de Centros de Costo asociados a una organización."""
+
+    class Meta:
+        model = CostCenter
+        fields = ['organization', 'code', 'name']
+        labels = {
+            'organization': 'Organización',
+            'code': 'Código',
+            'name': 'Nombre',
+        }
+        widgets = {
+            'organization': forms.Select(attrs={'class': 'cf-select'}),
+            'code': forms.TextInput(attrs={
+                'class': 'cf-input',
+                'maxlength': 50,
+                'placeholder': 'Ej. CC-01',
+            }),
+            'name': forms.TextInput(attrs={
+                'class': 'cf-input',
+                'maxlength': 255,
+                'placeholder': 'Ej. Operaciones y Logística',
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['organization'].queryset = Organization.objects.order_by('name')
+        self.fields['organization'].empty_label = 'Seleccione una organización'
+
+    def clean_code(self):
+        code = (self.cleaned_data.get('code') or '').strip()
+        if not code:
+            raise forms.ValidationError('El código del centro de costo es obligatorio.')
+        return code
+
+    def clean_name(self):
+        name = (self.cleaned_data.get('name') or '').strip()
+        if not name:
+            raise forms.ValidationError('El nombre del centro de costo es obligatorio.')
+        return name
+
+    def clean(self):
+        cleaned_data = super().clean()
+        organization = cleaned_data.get('organization')
+        code = cleaned_data.get('code')
+
+        if organization and self.instance.pk and organization.pk != self.instance.organization_id:
+            if self.instance.transactions.exists():
+                raise forms.ValidationError(
+                    'No se puede cambiar la organización porque este centro de costo ya está asociado a transacciones.'
+                )
+
+        if organization and code:
+            duplicate_qs = CostCenter.objects.filter(
+                organization=organization,
+                code__iexact=code,
+            )
+            if self.instance.pk:
+                duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
+            if duplicate_qs.exists():
+                raise forms.ValidationError(
+                    f'Ya existe un centro de costo con el código "{code}" en la organización "{organization.name}".'
+                )
+
+        return cleaned_data

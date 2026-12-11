@@ -28,6 +28,7 @@
 | 009 | `009-panel-superadmin` | L | Lote 4 | `001`, `002`, `003`, `004`, `005`, `007` | revisada |
 | 010 | `010-integracion-portal-embed` | S | Lote 4 | `001`, `003` | revisada |
 | 011 | `011-notificaciones-actualizaciones` | S | Nueva feature SDD | `001`, `009`, `010` | implementada y verificada |
+| 012 | `012-centros-costo-superadmin` | M | Nueva feature SDD | `001`, `004`, `005`, `009` | implementada y verificada |
 
 ---
 
@@ -60,6 +61,12 @@
 6. **2026-12-10 (Limpieza de artefactos legacy Namecheap / cPanel / Passenger / Render):**
    - Eliminados `.github/workflows/deploy.yml`, `.cpanel.yml`, `passenger_wsgi.py`, `.user.ini.example`, `build.sh`, `scripts/run_cron_bcv.sh` y `logs/CRON.md`.
    - Limpiado `.onrender.com` del fallback de `ALLOWED_HOSTS` en `CashFlow/settings.py`, eliminada la referencia `.user.ini` en `.dockerignore` y actualizados `CLAUDE.md`, `inicio.txt`, `constitution.md` y `specs/002-tasas-cambio-bcv/` para reflejar únicamente el despliegue vigente en Coolify.
+7. **2026-12-11 (Ajustes en `008`: tipografía Rubik, hora local Caracas, reportes sin Referencia/Notas, filtros precisos y modal de columnas):**
+   - Actualizada `specs/008-dashboard-financiero-y-exportacion-reportes/` (`spec.md`, `plan.md`, `tasks.md`), `templates/base.html`/`reset.css` (`Rubik`) y `organizations/views.py`.
+   - Eliminadas las columnas `Referencia` y `Notas` en `exportar_pdf_transacciones` y `exportar_xlsx_transacciones` manteniendo el diseño existente, corregida la etiqueta `"Filtro aplicado:"` en `_get_report_data`, añadido escape XML en `Paragraph` y sincronizados los enlaces de exportación en plantillas/JS.
+   - Añadido modal `reportOptionsModal` (`report_options_modal.html` + `report_modal.js`) en `transacciones.html`, `detalle_proyecto.html` y `detalle_cuenta.html` con columnas obligatorias bloqueadas (`Fecha`, `Descripción`, `Montos`), opcionales (`Tasa` en BCV, `Estado`, `Centro de Costo`) y opciones de encabezado para mostrar/ocultar `"Organización:"` y `"Filtro aplicado:"` (`include_rate`, `include_status`, `include_cost_center`, `include_organization`, `include_filters`), persistiendo la última selección confirmada en `localStorage.report_column_prefs` y condicionando las opciones de reporte por moneda (`{% if has_bs %}`, `{% if has_usd %}`, `{% if has_eur %}`) en `transacciones.html` y `detalle_proyecto.html` (actualizado también `specs/007`).
+8. **2026-12-11 (Feature `012-centros-costo-superadmin` — Diseño SDD e Implementación CRUD de Centros de Costo):**
+   - Especificada `specs/012-centros-costo-superadmin/` (`spec.md`, `plan.md`, `tasks.md`) e implementado el módulo CRUD por organización en `/superadmin/centros-costo/` (`superadmin_panel/forms.py`, `views.py`, `urls.py`, `centros_costo.html`, navegación en `base.html`/`dashboard.html`/`organizaciones.html`, acordeón compartido `initOrgAccordion` en `superadmin.js` y tests `SuperadminCostCenterTests`).
 
 ## Elementos `[NEEDS CLARIFICATION]` Abiertos
 

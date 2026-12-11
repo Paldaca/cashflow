@@ -26,4 +26,8 @@ urlpatterns = [
     path('actualizaciones/publicar/', views.publicar_actualizacion, name='superadmin_publicar_actualizacion'),
     path('actualizaciones/editar/<int:notice_id>/', views.editar_actualizacion, name='superadmin_editar_actualizacion'),
     path('actualizaciones/desactivar/<int:notice_id>/', views.desactivar_actualizacion, name='superadmin_desactivar_actualizacion'),
+    path('centros-costo/', views.centros_costo, name='superadmin_centros_costo'),
+    path('centros-costo/guardar/', views.guardar_centro_costo, name='superadmin_crear_centro_costo'),
+    path('centros-costo/guardar/<int:cost_center_id>/', views.guardar_centro_costo, name='superadmin_editar_centro_costo'),
+    path('centros-costo/eliminar/<int:cost_center_id>/', views.eliminar_centro_costo, name='superadmin_eliminar_centro_costo'),
 ]

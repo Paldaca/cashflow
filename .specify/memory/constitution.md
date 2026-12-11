@@ -164,8 +164,8 @@ Esta sección documenta hallazgos reales del repositorio que representan inconsi
 3. **Dependencias sin versión fijada o potencialmente huérfanas en `requirements.txt`:**
    - `pytest` y `pytest-django` (líneas 38-39) son las únicas dependencias sin versión fijada (`==`), además de instalarse también en la imagen de producción (`Dockerfile`, línea 27).
    - Paquetes como `pyHanko`, `pyhanko-certvalidator`, `pypdf`, `arabic-reshaper`, `python-bidi`, `cssselect2`, `html5lib`, `tinycss2`, `lxml`, `oscrypto` y `PyMySQL` figuran en `requirements.txt` sin importaciones directas en el código actual de la aplicación (posibles dependencias transitivas congeladas con `pip freeze` de una librería previa como `xhtml2pdf`).
-4. **Administración de `CostCenter` limitada actualmente a Django Admin:**
-   El modelo `CostCenter` (`organizations/models.py`, líneas 115-126) se consume en transacciones, filtros, dashboard y reportes, pero hoy carece de vistas CRUD en `organizations` o `superadmin_panel` (solo está registrado en `organizations/admin.py`). Su gestión por organización en `superadmin_panel` está prevista como una feature nueva futura.
+4. **Administración de `CostCenter` centralizada en `superadmin_panel` y `/admin/`:**
+   El modelo `CostCenter` (`organizations/models.py`, líneas 115-126) se consume en transacciones, filtros, dashboard y reportes, y su gestión CRUD por organización reside en `/superadmin/centros-costo/` (`specs/012-centros-costo-superadmin/`), manteniéndose también registrado en `organizations/admin.py`.
 5. **Monolito de vistas en `organizations/views.py` e imports a mitad de archivo:**
    `organizations/views.py` supera las 2.570 líneas e incluye un bloque de `import` en la línea 386 (con `from reportlab.lib import colors` duplicado en las líneas 388 y 397), además de comprobaciones redundantes `if daily_rate <= 0` seguidas de `if daily_rate < 0` en `organizations/forms.py` (líneas 123-130 y 319-326).
 6. **Playbook SSO pendiente de implementación:**

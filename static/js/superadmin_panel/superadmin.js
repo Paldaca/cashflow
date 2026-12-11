@@ -654,59 +654,13 @@ function initSuperadminBcvRates(config) {
     renderCalendar();
 }
 
-/* --- Proyectos por organización y accesos de sus miembros --- */
-function initSuperadminProjects(config) {
-    var dataEl = document.getElementById('saProjectsData');
-    var orgs = dataEl ? JSON.parse(dataEl.textContent) : [];
-    var orgsById = {};
-    var projectsById = {};
-
-    orgs.forEach(function (org) {
-        orgsById[org.id] = org;
-        (org.projects || []).forEach(function (project) {
-            project.orgId = org.id;
-            project.orgName = org.name;
-            projectsById[project.id] = project;
-        });
-    });
-
-    var sections = Array.prototype.slice.call(document.querySelectorAll('.sa-proj-org'));
-    var searchInput = document.getElementById('projSearchInput');
-    var noResults = document.getElementById('projNoResults');
-
-    var accessModal = document.getElementById('projectAccessModal');
-    var accessForm = document.getElementById('projectAccessForm');
-    var accessTitle = document.getElementById('projectAccessTitle');
-    var accessHint = document.getElementById('projectAccessHint');
-    var accessList = document.getElementById('projectAccessList');
-    var accessNote = document.getElementById('projectAccessNote');
-    var accessSearch = document.getElementById('projectAccessSearch');
-    var accessSubmit = document.getElementById('projectAccessSubmit');
-
-    var matrixForm = document.getElementById('projectMatrixForm');
-    var matrixTitle = document.getElementById('projectMatrixTitle');
-    var matrixHint = document.getElementById('projectMatrixHint');
-    var matrixWrap = document.getElementById('projectMatrixWrap');
-    var matrixSubmit = document.getElementById('projectMatrixSubmit');
-
-    function escapeHtml(value) {
-        return String(value === null || value === undefined ? '' : value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function initial(username) {
-        return escapeHtml(String(username || '?').charAt(0).toUpperCase());
-    }
-
-    function memberSecondary(member) {
-        return [member.name, member.email].filter(Boolean).join(' · ');
-    }
-
-    /* --- Acordeón por organización --- */
+/* --- Acordeón y búsqueda por organización compartido entre Proyectos y Centros de Costo --- */
+function initOrgAccordion(options) {
+    var container = options.containerId ? document.getElementById(options.containerId) : document;
+    if (!container) return;
+    var sections = Array.prototype.slice.call(container.querySelectorAll('.sa-proj-org'));
+    var searchInput = options.searchInputId ? document.getElementById(options.searchInputId) : null;
+    var noResults = options.noResultsId ? document.getElementById(options.noResultsId) : null;
 
     function setOrgOpen(section, open) {
         var header = section.querySelector('.sa-proj-org__header');
@@ -724,8 +678,8 @@ function initSuperadminProjects(config) {
         });
     });
 
-    var expandAllBtn = document.getElementById('projExpandAll');
-    var collapseAllBtn = document.getElementById('projCollapseAll');
+    var expandAllBtn = options.expandAllId ? document.getElementById(options.expandAllId) : null;
+    var collapseAllBtn = options.collapseAllId ? document.getElementById(options.collapseAllId) : null;
     if (expandAllBtn) {
         expandAllBtn.addEventListener('click', function () {
             sections.forEach(function (section) {
@@ -738,8 +692,6 @@ function initSuperadminProjects(config) {
             sections.forEach(function (section) { setOrgOpen(section, false); });
         });
     }
-
-    /* --- Búsqueda: filtra organizaciones y, dentro de ellas, proyectos --- */
 
     function applySearch(rawQuery) {
         var query = (rawQuery || '').trim().toLowerCase();
@@ -776,6 +728,73 @@ function initSuperadminProjects(config) {
         searchInput.addEventListener('input', function () {
             applySearch(searchInput.value);
         });
+    }
+
+    // Tras guardar, la vista redirige con #org-<id>: se abre esa organización.
+    var hashMatch = /^#org-(\d+)$/.exec(window.location.hash || '');
+    if (hashMatch) {
+        var target = document.getElementById('org-' + hashMatch[1]);
+        if (target) {
+            setOrgOpen(target, true);
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+}
+
+/* --- Proyectos por organización y accesos de sus miembros --- */
+function initSuperadminProjects(config) {
+    var dataEl = document.getElementById('saProjectsData');
+    var orgs = dataEl ? JSON.parse(dataEl.textContent) : [];
+    var orgsById = {};
+    var projectsById = {};
+
+    orgs.forEach(function (org) {
+        orgsById[org.id] = org;
+        (org.projects || []).forEach(function (project) {
+            project.orgId = org.id;
+            project.orgName = org.name;
+            projectsById[project.id] = project;
+        });
+    });
+
+    initOrgAccordion({
+        containerId: 'projOrgList',
+        searchInputId: 'projSearchInput',
+        noResultsId: 'projNoResults',
+        expandAllId: 'projExpandAll',
+        collapseAllId: 'projCollapseAll',
+    });
+
+    var accessModal = document.getElementById('projectAccessModal');
+    var accessForm = document.getElementById('projectAccessForm');
+    var accessTitle = document.getElementById('projectAccessTitle');
+    var accessHint = document.getElementById('projectAccessHint');
+    var accessList = document.getElementById('projectAccessList');
+    var accessNote = document.getElementById('projectAccessNote');
+    var accessSearch = document.getElementById('projectAccessSearch');
+    var accessSubmit = document.getElementById('projectAccessSubmit');
+
+    var matrixForm = document.getElementById('projectMatrixForm');
+    var matrixTitle = document.getElementById('projectMatrixTitle');
+    var matrixHint = document.getElementById('projectMatrixHint');
+    var matrixWrap = document.getElementById('projectMatrixWrap');
+    var matrixSubmit = document.getElementById('projectMatrixSubmit');
+
+    function escapeHtml(value) {
+        return String(value === null || value === undefined ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function initial(username) {
+        return escapeHtml(String(username || '?').charAt(0).toUpperCase());
+    }
+
+    function memberSecondary(member) {
+        return [member.name, member.email].filter(Boolean).join(' · ');
     }
 
     /* --- Modal: accesos de un proyecto --- */
@@ -984,14 +1003,124 @@ function initSuperadminProjects(config) {
             openMatrix(parseInt(btn.getAttribute('data-matrix-org'), 10));
         });
     });
+}
 
-    // Tras guardar, la vista redirige con #org-<id>: se abre esa organización.
-    var hashMatch = /^#org-(\d+)$/.exec(window.location.hash || '');
-    if (hashMatch) {
-        var target = document.getElementById('org-' + hashMatch[1]);
-        if (target) {
-            setOrgOpen(target, true);
-            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+/* --- CRUD de Centros de Costo por organización --- */
+function initSuperadminCostCenters(config) {
+    initOrgAccordion({
+        containerId: 'ccOrgList',
+        searchInputId: 'ccSearchInput',
+        noResultsId: 'ccNoResults',
+        expandAllId: 'ccExpandAll',
+        collapseAllId: 'ccCollapseAll',
+    });
+
+    var modalForm = document.getElementById('costCenterForm');
+    var modalTitle = document.getElementById('costCenterModalTitle');
+    var submitBtn = document.getElementById('costCenterSubmitBtn');
+    var orgSelect = modalForm ? modalForm.querySelector('[name="organization"]') : null;
+    var orgLockedInput = document.getElementById('costCenterOrgLocked');
+    var orgHint = document.getElementById('costCenterOrgHint');
+    var codeInput = modalForm ? modalForm.querySelector('[name="code"]') : null;
+    var nameInput = modalForm ? modalForm.querySelector('[name="name"]') : null;
+
+    var deleteForm = document.getElementById('deleteCostCenterForm');
+    var deleteNameEl = document.getElementById('deleteCostCenterName');
+    var deleteOrgEl = document.getElementById('deleteCostCenterOrg');
+    var deleteTxWarningEl = document.getElementById('deleteCostCenterTxWarning');
+
+    function setOrgLocked(locked, orgId) {
+        if (!orgSelect || !orgLockedInput) return;
+        orgSelect.disabled = locked;
+        orgLockedInput.disabled = !locked;
+        orgLockedInput.value = locked ? (orgId || '') : '';
+        if (orgHint) {
+            if (locked) {
+                orgHint.textContent = 'No se puede cambiar de organización porque ya tiene transacciones asociadas.';
+                orgHint.classList.remove('cf-hidden');
+            } else {
+                orgHint.textContent = '';
+                orgHint.classList.add('cf-hidden');
+            }
         }
     }
+
+    function openCreateModal(preselectedOrgId) {
+        if (!modalForm) return;
+        modalForm.reset();
+        modalForm.action = config.crearUrl;
+        if (modalTitle) modalTitle.textContent = 'Nuevo Centro de Costo';
+        if (submitBtn) submitBtn.textContent = 'Crear centro';
+        setOrgLocked(false, '');
+        if (orgSelect && preselectedOrgId) {
+            orgSelect.value = String(preselectedOrgId);
+        }
+        CFModal.open('costCenterModal');
+    }
+
+    function openEditModal(btn) {
+        if (!modalForm) return;
+        var id = btn.getAttribute('data-cc-edit');
+        var orgId = btn.getAttribute('data-cc-org') || '';
+        var code = btn.getAttribute('data-cc-code') || '';
+        var name = btn.getAttribute('data-cc-name') || '';
+        var txCount = parseInt(btn.getAttribute('data-cc-tx') || '0', 10);
+
+        modalForm.action = config.editarUrlTemplate.replace('{id}', id);
+        if (modalTitle) modalTitle.textContent = 'Editar Centro de Costo';
+        if (submitBtn) submitBtn.textContent = 'Guardar cambios';
+        if (orgSelect) orgSelect.value = orgId;
+        if (codeInput) codeInput.value = code;
+        if (nameInput) nameInput.value = name;
+        setOrgLocked(txCount > 0, orgId);
+        CFModal.open('costCenterModal');
+    }
+
+    function openDeleteModal(btn) {
+        if (!deleteForm) return;
+        var id = btn.getAttribute('data-cc-delete');
+        var label = btn.getAttribute('data-cc-label') || '';
+        var orgName = btn.getAttribute('data-cc-org-name') || '';
+        var txCount = parseInt(btn.getAttribute('data-cc-tx') || '0', 10);
+
+        deleteForm.action = config.eliminarUrlTemplate.replace('{id}', id);
+        if (deleteNameEl) deleteNameEl.textContent = label;
+        if (deleteOrgEl) deleteOrgEl.textContent = orgName;
+        if (deleteTxWarningEl) {
+            if (txCount > 0) {
+                deleteTxWarningEl.textContent = 'Este centro de costo está asociado a ' + txCount
+                    + ' transacción(es). Al eliminarlo, esas transacciones permanecerán registradas pero quedarán sin centro de costo asignado.';
+                deleteTxWarningEl.className = 'cf-text-danger cf-fs-sm cf-mb-0';
+            } else {
+                deleteTxWarningEl.textContent = 'No tiene transacciones asociadas.';
+                deleteTxWarningEl.className = 'cf-text-muted cf-fs-sm cf-mb-0';
+            }
+        }
+        CFModal.open('deleteCostCenterModal');
+    }
+
+    var newBtn = document.getElementById('btnNewCostCenter');
+    if (newBtn) {
+        newBtn.addEventListener('click', function () {
+            openCreateModal('');
+        });
+    }
+
+    document.querySelectorAll('[data-cc-add]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openCreateModal(btn.getAttribute('data-cc-add'));
+        });
+    });
+
+    document.querySelectorAll('[data-cc-edit]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openEditModal(btn);
+        });
+    });
+
+    document.querySelectorAll('[data-cc-delete]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openDeleteModal(btn);
+        });
+    });
 }

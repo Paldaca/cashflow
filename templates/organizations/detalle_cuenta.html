@@ -23,10 +23,10 @@
         </nav>
     </div>
     <div class="cf-flex cf-gap-2">
-        <a href="{% url 'exportar_pdf_transacciones' %}?report_type={% if account.currency == 'USD' %}real{% elif account.currency == 'EUR' %}eur{% else %}bcv{% endif %}&filter_type={{ filter_type }}&date_from={{ date_from }}&date_to={{ date_to }}&category={{ selected_category }}&search={{ search }}&account={{ account.id }}&tx_filter={{ tx_filter }}" class="cf-btn cf-btn--outline-danger" target="_blank">
+        <a href="{% url 'exportar_pdf_transacciones' %}?report_type={% if account.currency == 'USD' %}real{% elif account.currency == 'EUR' %}eur{% else %}bcv{% endif %}&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&project={{ selected_project|default:'' }}&account={{ account.id }}" class="cf-btn cf-btn--outline-danger" target="_blank">
             <i class="fa-solid fa-file-pdf"></i> Reporte PDF
         </a>
-        <a href="{% url 'exportar_xlsx_transacciones' %}?report_type={% if account.currency == 'USD' %}real{% elif account.currency == 'EUR' %}eur{% else %}bcv{% endif %}&filter_type={{ filter_type }}&date_from={{ date_from }}&date_to={{ date_to }}&category={{ selected_category }}&search={{ search }}&account={{ account.id }}&tx_filter={{ tx_filter }}" class="cf-btn cf-btn--outline-success" target="_blank">
+        <a href="{% url 'exportar_xlsx_transacciones' %}?report_type={% if account.currency == 'USD' %}real{% elif account.currency == 'EUR' %}eur{% else %}bcv{% endif %}&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&project={{ selected_project|default:'' }}&account={{ account.id }}" class="cf-btn cf-btn--outline-success" target="_blank">
             <i class="fa-solid fa-file-excel"></i> Reporte Excel
         </a>
         <a href="{% url 'lista_transacciones' %}" class="cf-btn cf-btn--outline">
@@ -552,11 +552,13 @@
         </div>
     </div>
 </div>
+{% include 'organizations/partials/report_options_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/organizations/fotos_transaccion.js' %}"></script>
 <script src="{% static 'js/organizations/transacciones.js' %}"></script>
+<script src="{% static 'js/organizations/report_modal.js' %}"></script>
 <script>
     CFFotos.init({
         maxFotos: 10,

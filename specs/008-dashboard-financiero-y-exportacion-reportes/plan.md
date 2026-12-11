@@ -21,6 +21,8 @@ La funcionalidad se divide en dos flujos dentro de `organizations/views.py`:
 | `organizations/urls.py` | Rutas `'home/'`, `'transacciones/exportar-pdf/'`, `'transacciones/exportar-xlsx/'`. |
 | `organizations/templatetags/intcomma.py` | Filtros `intcomma` (2 decimales) e `intcomma_rate` (2–4 decimales) con formato `1.234,56`. |
 | `templates/organizations/home.html` | Tarjetas KPI, selector de pestañas `?view_mode=bcv|real|eur`, 4 contenedores ApexCharts, tarjeta de tasas con script de refresco y tabla de 10 recientes. |
+| `templates/organizations/transacciones.html`, `templates/organizations/detalle_proyecto.html`, `templates/organizations/detalle_cuenta.html` | Enlaces de exportación PDF/XLSX con sincronización de filtros activos (`transacciones.js` y `detalle_proyecto.js`) e inclusión del modal de opciones de reporte. |
+| `templates/organizations/partials/report_options_modal.html`, `static/js/organizations/report_modal.js` | Modal previo de selección de columnas (`Fecha`, `Descripción`, `Montos` obligatorias; `Tasa` en BCV, `Estado` y `Centro de Costo` opcionales) y visibilidad de texto de organización y filtros aplicados en el encabezado (`include_rate`, `include_status`, `include_cost_center`, `include_organization`, `include_filters`), con persistencia en `localStorage.report_column_prefs`. |
 | `templates/organizations/reportes/transacciones_pdf.html` | Plantilla HTML huérfana (sin uso actual). |
 | `templates/base.html`, `static/js/Base/base.js` | Carga de `ApexCharts` CDN y función `applyCurrencyPreference()`. |
 | `organizations/tests.py` | `test_get_report_data_aplica_filtros` (líneas 217-322). |
@@ -34,8 +36,8 @@ La funcionalidad se divide en dos flujos dentro de `organizations/views.py`:
 | Método y Ruta | Nombre URL | Decoradores | Respuesta / Efecto |
 |---------------|------------|-------------|--------------------|
 | `GET /home/` | `home_organizacion` | `@login_required` | `302` a `dashboard` sin `org_id`; `200` con KPIs, `chart_data`, `rates` y `recent_transactions[:10]`. Acepta `?view_mode=bcv\|real\|eur`. |
-| `GET /transacciones/exportar-pdf/` | `exportar_pdf_transacciones` | `@login_required`, `@requiere_cuenta` | `200` `application/pdf` (`attachment; filename="balance_general_<org>_<YYYYMMDD>.pdf"`). |
-| `GET /transacciones/exportar-xlsx/` | `exportar_xlsx_transacciones` | `@login_required`, `@requiere_cuenta` | `200` `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`attachment; filename="balance_general_<org>_<YYYYMMDD>.xlsx"`). |
+| `GET /transacciones/exportar-pdf/` | `exportar_pdf_transacciones` | `@login_required`, `@requiere_cuenta` | `200` `application/pdf` (`attachment; filename="balance_general_<org>_<YYYYMMDD>.pdf"`). Acepta `include_rate`, `include_status`, `include_cost_center`, `include_organization`, `include_filters` (`1`/`0`). |
+| `GET /transacciones/exportar-xlsx/` | `exportar_xlsx_transacciones` | `@login_required`, `@requiere_cuenta` | `200` `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`attachment; filename="balance_general_<org>_<YYYYMMDD>.xlsx"`). Acepta `include_rate`, `include_status`, `include_cost_center`, `include_organization`, `include_filters` (`1`/`0`). |
 
 ### Estructura de `chart_data` (`get_chart_data`)
 - `cat_labels`, `cat_series`, `cat_colors`: gastos (`< 0`) agrupados por categoría (etiqueta `"Sin categoría"` y color `#000000` si no tiene).
@@ -61,8 +63,8 @@ La funcionalidad se divide en dos flujos dentro de `organizations/views.py`:
 ## 6. Riesgos y Deuda Técnica (Informativo)
 - `home.html` no renderiza `real_dollars` ni `amount_eur` en la tabla de `Transacciones Recientes`.
 - `_get_report_data` no tiene guarda `if not org_id: return redirect('dashboard')` antes de `get_object_or_404(Organization, id=org_id)` (si un usuario autenticado sin `org_id` llamara a las vistas de exportación, `@requiere_cuenta` deja pasar cuando `not org_id` y `get_object_or_404` devolvería `404`).
-- `exportar_pdf_transacciones` pasa `org.name` y `filter_label` directamente a `reportlab.platypus.Paragraph` sin `xml.sax.saxutils.escape`.
-- Faltan tests automatizados que ejecuten `home_organizacion` con distintos `view_mode` y que verifiquen la generación binaria (cabecera `%PDF` y hoja `openpyxl`) de `exportar_pdf_transacciones` y `exportar_xlsx_transacciones` en sus tres variantes (`bcv`, `real`, `eur`) y el rechazo de acceso en `?project=`.
+- `exportar_pdf_transacciones` escapa `org.name`, `filter_label` y `trans.description` con `xml.sax.saxutils.escape` antes de construir `Paragraph` en ReportLab.
+- Faltan tests automatizados que ejecuten `home_organizacion` con distintos `view_mode` y que verifiquen el rechazo de acceso en `?project=` sobre los exportadores.
 
 ---
 

@@ -970,3 +970,568 @@ def test_sigue_rechazando_un_no_imagen_con_extension_heic(client, tmp_path, sett
 
     assert not Transaction.objects.filter(organization=org).exists()
     assert TransactionPhoto.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_exportar_reportes_usan_hora_local_caracas(client, tmp_path, settings):
+    """Los exportadores PDF y XLSX deben formatear la fecha/hora en America/Caracas (UTC-4), no en UTC."""
+    from datetime import datetime, timezone as dt_timezone
+    from io import BytesIO
+    from unittest.mock import patch
+
+    import openpyxl
+    from django.utils import timezone as dj_timezone
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    _, org, _ = _org_con_cuenta(client, 'reportetz', tmp_path)
+
+    # 02:30 UTC del 11/12/2026 equivale a 22:30 del 10/12/2026 en America/Caracas (UTC-4).
+    instante_utc = datetime(2026, 12, 11, 2, 30, tzinfo=dt_timezone.utc)
+    with patch.object(dj_timezone, 'now', return_value=instante_utc):
+        resp_xlsx = client.get(reverse('exportar_xlsx_transacciones'))
+        resp_pdf = client.get(reverse('exportar_pdf_transacciones'))
+
+    assert resp_xlsx.status_code == 200
+    assert '20261210.xlsx' in resp_xlsx['Content-Disposition']
+    wb = openpyxl.load_workbook(BytesIO(resp_xlsx.content))
+    ws = wb.active
+    assert ws.cell(row=3, column=1).value == 'Generado el: 10/12/2026 22:30'
+
+    assert resp_pdf.status_code == 200
+    assert resp_pdf['Content-Type'] == 'application/pdf'
+    assert '20261210.pdf' in resp_pdf['Content-Disposition']
+
+
+@pytest.mark.django_db
+def test_get_report_data_etiqueta_filtros_aplicados_con_precision():
+    """filter_label debe reflejar todos y únicamente los filtros efectivamente aplicados."""
+    from datetime import date
+    from django.test import RequestFactory
+    from organizations.views import _get_report_data
+    from organizations.models import (
+        Account, Category, CostCenter, Project, ProjectUserAccess, Transaction,
+    )
+
+    user = User.objects.create_user(username='filter_label_user', password='password')
+    org = Organization.objects.create(name='Org Principal')
+    otra_org = Organization.objects.create(name='Org Ajena')
+    OrganizationAccess.objects.create(user=user, organization=org)
+
+    acc_bs = Account.objects.create(organization=org, currency=Account.CURRENCY_BS, name='Banco Local')
+    acc_ajena = Account.objects.create(organization=otra_org, currency=Account.CURRENCY_BS, name='Cuenta Secreta')
+    cat = Category.objects.create(organization=org, name='Servicios', color='#111111')
+    cc = CostCenter.objects.create(organization=org, code='CC10', name='Operaciones')
+    proj = Project.objects.create(organization=org, name='Obra Norte')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+
+    tx = Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        project=proj,
+        cost_center=cc,
+        date=date(2026, 6, 5),
+        description='Factura Internet',
+        status='completado',
+        amount_usd=50.00,
+        amount_bs=1800.00,
+        daily_rate=36.00,
+    )
+    tx.categories.add(cat)
+
+    factory = RequestFactory()
+
+    # 1. Sin filtros -> "Todas"
+    req = factory.get('/transacciones/exportar-pdf/', {'report_type': 'bcv'})
+    req.user = user
+    req.session = {'org_id': org.id}
+    _, _, _, _, label = _get_report_data(req)
+    assert label == 'Todas'
+
+    # 2. Parámetro ?organization sin ?project no filtra ni debe aparecer en filter_label
+    req = factory.get('/transacciones/exportar-pdf/', {
+        'report_type': 'bcv',
+        'organization': otra_org.id,
+        'account': acc_ajena.id,
+    })
+    req.user = user
+    req.session = {'org_id': org.id}
+    _, qs, _, _, label = _get_report_data(req)
+    assert qs.count() == 0
+    assert 'Org Ajena' not in label
+    assert 'Cuenta Secreta' not in label
+
+    # 3. Combinación completa con project, organization, account, tx_filter, category, cost_center, status, search y rango
+    req = factory.get('/transacciones/exportar-pdf/', {
+        'report_type': 'bcv',
+        'project': proj.id,
+        'organization': org.id,
+        'account': acc_bs.id,
+        'tx_filter': 'bcv',
+        'category': cat.id,
+        'cost_center': cc.id,
+        'status': 'completado',
+        'search': 'Internet',
+        'date_from': '2026-06-01',
+        'date_to': '2026-06-10',
+    })
+    req.user = user
+    req.session = {'org_id': org.id}
+    _, qs, _, _, label = _get_report_data(req)
+    assert qs.count() == 1
+    assert 'Proyecto: Obra Norte' in label
+    assert 'Organización: Org Principal' in label
+    assert 'Cuenta: Banco Local' in label
+    assert 'Tipo: Transacciones BCV' in label
+    assert 'Categorías: Servicios' in label
+    assert 'Centro de Costo: CC10 - Operaciones' in label
+    assert 'Estado: Completado' in label
+    assert 'Búsqueda: Internet' in label
+    assert 'Rango: 01/06/2026 a 10/06/2026' in label
+
+    # 4. Período predefinido y valor desconocido de filter_type sin errores
+    req = factory.get('/transacciones/exportar-pdf/', {'report_type': 'bcv', 'filter_type': 'quarter'})
+    req.user = user
+    req.session = {'org_id': org.id}
+    _, _, _, _, label = _get_report_data(req)
+    assert label == 'Período: Último trimestre'
+
+    req = factory.get('/transacciones/exportar-pdf/', {'report_type': 'bcv', 'filter_type': 'invalido'})
+    req.user = user
+    req.session = {'org_id': org.id}
+    _, _, _, _, label = _get_report_data(req)
+    assert label == 'Todas'
+
+
+@pytest.mark.django_db
+def test_exportar_reportes_sin_referencia_ni_notas(client, tmp_path, settings):
+    """PDF y Excel no deben incluir Referencia ni Notas y deben mostrar los filtros aplicados."""
+    from datetime import date
+    from io import BytesIO
+    import openpyxl
+    from pypdf import PdfReader
+    from organizations.models import Account, Category, Transaction
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    _, org, acc_bs = _org_con_cuenta(client, 'repcols', tmp_path)
+    org.name = 'Empresa A & B'
+    org.save()
+
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Caja USD')
+    acc_eur = Account.objects.create(organization=org, currency=Account.CURRENCY_EUR, name='Caja EUR')
+    cat = Category.objects.create(organization=org, name='Insumos', color='#333333')
+
+    t_bcv = Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        date=date(2026, 6, 1),
+        description='Pago servicio & mantenimiento',
+        reference_number='REF-999',
+        notes='Nota secreta BCV',
+        status='completado',
+        amount_usd=100.00,
+        amount_bs=3600.00,
+        daily_rate=36.00,
+    )
+    t_bcv.categories.add(cat)
+
+    Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        date=date(2026, 6, 2),
+        description='Compra USD',
+        reference_number='REF-USD-1',
+        notes='Nota USD',
+        status='completado',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=250.00,
+    )
+    Transaction.objects.create(
+        organization=org,
+        account=acc_eur,
+        date=date(2026, 6, 3),
+        description='Compra EUR',
+        reference_number='REF-EUR-1',
+        notes='Nota EUR',
+        status='pendiente',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        amount_eur=180.00,
+    )
+
+    # Excel BCV: 8 columnas, sin Referencia ni Notas, total en C y E, saldo en H
+    resp_xlsx_bcv = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'bcv', 'search': 'servicio &', 'account': acc_bs.id},
+    )
+    assert resp_xlsx_bcv.status_code == 200
+    ws_bcv = openpyxl.load_workbook(BytesIO(resp_xlsx_bcv.content)).active
+    headers_bcv = [ws_bcv.cell(row=6, column=c).value for c in range(1, 9)]
+    assert headers_bcv == [
+        'Fecha', 'Descripción', 'Monto (BS)', 'Tasa', 'Monto (USD)', 'Estado', 'Categoría', 'Saldo Acumulado'
+    ]
+    assert 'Referencia' not in headers_bcv
+    assert 'Notas' not in headers_bcv
+    assert f'Cuenta: {acc_bs.name}' in ws_bcv.cell(row=4, column=1).value
+    assert 'Búsqueda: servicio &' in ws_bcv.cell(row=4, column=1).value
+    assert ws_bcv.cell(row=7, column=8).value == '=SUM($E$7:E7)'
+    assert ws_bcv.cell(row=8, column=2).value == 'BALANCE TOTAL:'
+    assert ws_bcv.cell(row=8, column=3).value == 3600.0
+    assert ws_bcv.cell(row=8, column=5).value == 100.0
+
+    # Excel Real y Euros: 6 columnas, sin Referencia ni Notas, total en C, saldo en F
+    for rtype, expected_header, expected_total in [
+        ('real', 'Monto (Dólares)', 250.0),
+        ('eur', 'Monto (Euros)', 180.0),
+    ]:
+        resp_xlsx_single = client.get(reverse('exportar_xlsx_transacciones'), {'report_type': rtype})
+        assert resp_xlsx_single.status_code == 200
+        ws = openpyxl.load_workbook(BytesIO(resp_xlsx_single.content)).active
+        headers = [ws.cell(row=6, column=c).value for c in range(1, 7)]
+        assert headers == ['Fecha', 'Descripción', expected_header, 'Estado', 'Categoría', 'Saldo Acumulado']
+        assert ws.cell(row=7, column=6).value == '=SUM($C$7:C7)'
+        assert ws.cell(row=8, column=2).value == 'BALANCE TOTAL:'
+        assert ws.cell(row=8, column=3).value == expected_total
+
+    # PDF BCV, Real y Euros: válidos, muestran filtros y omiten Referencia y Notas
+    for rtype, params, expected_fragments in [
+        (
+            'bcv',
+            {'report_type': 'bcv', 'search': 'servicio &', 'status': 'completado'},
+            ['Monto (BS)', 'Monto (USD)', 'Búsqueda: servicio &', 'Estado: Completado'],
+        ),
+        (
+            'real',
+            {'report_type': 'real', 'account': acc_usd.id},
+            ['Monto (Dólares)', 'Cuenta: Caja USD'],
+        ),
+        (
+            'eur',
+            {'report_type': 'eur', 'account': acc_eur.id},
+            ['Monto (Euros)', 'Cuenta: Caja EUR'],
+        ),
+    ]:
+        resp_pdf = client.get(reverse('exportar_pdf_transacciones'), params)
+        assert resp_pdf.status_code == 200
+        assert resp_pdf.content.startswith(b'%PDF')
+        texto_pdf = '\n'.join(page.extract_text() or '' for page in PdfReader(BytesIO(resp_pdf.content)).pages)
+        assert 'Referencia' not in texto_pdf
+        assert 'Notas' not in texto_pdf
+        assert 'REF-' not in texto_pdf
+        assert 'Nota secreta' not in texto_pdf
+        for fragment in expected_fragments:
+            assert fragment in texto_pdf
+
+
+@pytest.mark.django_db
+def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, settings):
+    """PDF y Excel deben respetar include_rate, include_status e include_filters sin alterar obligatorias."""
+    from datetime import date
+    from io import BytesIO
+    import openpyxl
+    from pypdf import PdfReader
+    from organizations.models import Account, Project, ProjectUserAccess, Transaction
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    user, org, acc_bs = _org_con_cuenta(client, 'repopts', tmp_path)
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Caja USD')
+    acc_eur = Account.objects.create(organization=org, currency=Account.CURRENCY_EUR, name='Caja EUR')
+    proj = Project.objects.create(organization=org, name='Proyecto Modal')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+
+    Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        project=proj,
+        date=date(2026, 6, 1),
+        description='Ingreso BCV prueba',
+        status='completado',
+        amount_usd=100.00,
+        amount_bs=3600.00,
+        daily_rate=36.1234,
+    )
+    Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        project=proj,
+        date=date(2026, 6, 2),
+        description='Ingreso USD prueba',
+        status='pendiente',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=220.00,
+    )
+    Transaction.objects.create(
+        organization=org,
+        account=acc_eur,
+        project=proj,
+        date=date(2026, 6, 3),
+        description='Ingreso EUR prueba',
+        status='completado',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        amount_eur=190.00,
+    )
+
+    # 1. Excel BCV sin Tasa, sin Estado y sin texto de filtros aplicados
+    resp_xlsx_bcv = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {
+            'report_type': 'bcv',
+            'search': 'Ingreso',
+            'include_rate': '0',
+            'include_status': '0',
+            'include_filters': '0',
+        },
+    )
+    assert resp_xlsx_bcv.status_code == 200
+    ws_bcv = openpyxl.load_workbook(BytesIO(resp_xlsx_bcv.content)).active
+    assert ws_bcv.cell(row=4, column=1).value is None  # No muestra Filtro aplicado
+    headers_bcv = [ws_bcv.cell(row=5, column=c).value for c in range(1, 7)]
+    assert headers_bcv == [
+        'Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)', 'Categoría', 'Saldo Acumulado'
+    ]
+    assert ws_bcv.cell(row=6, column=6).value == '=SUM($D$6:D6)'
+    assert ws_bcv.cell(row=7, column=2).value == 'BALANCE TOTAL:'
+    assert ws_bcv.cell(row=7, column=3).value == 3600.0
+    assert ws_bcv.cell(row=7, column=4).value == 100.0
+
+    # 2. Excel Real y Euros sin Estado (con y sin filtros aplicados)
+    for rtype, expected_col_header, include_filters, expected_filter_cell in [
+        ('real', 'Monto (Dólares)', '1', True),
+        ('eur', 'Monto (Euros)', '0', False),
+    ]:
+        resp_xlsx_single = client.get(
+            reverse('exportar_xlsx_transacciones'),
+            {
+                'report_type': rtype,
+                'include_status': '0',
+                'include_filters': include_filters,
+            },
+        )
+        assert resp_xlsx_single.status_code == 200
+        ws_single = openpyxl.load_workbook(BytesIO(resp_xlsx_single.content)).active
+        if expected_filter_cell:
+            assert 'Filtro aplicado:' in ws_single.cell(row=4, column=1).value
+            h_row, d_row = 6, 7
+        else:
+            assert ws_single.cell(row=4, column=1).value is None
+            h_row, d_row = 5, 6
+        headers_single = [ws_single.cell(row=h_row, column=c).value for c in range(1, 6)]
+        assert headers_single == [
+            'Fecha', 'Descripción', expected_col_header, 'Categoría', 'Saldo Acumulado'
+        ]
+        assert ws_single.cell(row=d_row, column=5).value == f'=SUM($C${d_row}:C{d_row})'
+
+    # 3. PDF BCV sin Tasa, sin Estado y sin filtros aplicados
+    resp_pdf_bcv = client.get(
+        reverse('exportar_pdf_transacciones'),
+        {
+            'report_type': 'bcv',
+            'search': 'Ingreso',
+            'include_rate': '0',
+            'include_status': '0',
+            'include_filters': '0',
+        },
+    )
+    assert resp_pdf_bcv.status_code == 200
+    texto_bcv = '\n'.join(p.extract_text() or '' for p in PdfReader(BytesIO(resp_pdf_bcv.content)).pages)
+    assert 'Fecha' in texto_bcv
+    assert 'Descripción' in texto_bcv
+    assert 'Monto (BS)' in texto_bcv
+    assert 'Monto (USD)' in texto_bcv
+    assert 'Tasa' not in texto_bcv
+    assert 'Estado' not in texto_bcv
+    assert 'Filtro aplicado' not in texto_bcv
+
+    # 4. PDF Real y Euros sin Estado y sin filtros aplicados
+    for rtype, expected_col_header in [
+        ('real', 'Monto (Dólares)'),
+        ('eur', 'Monto (Euros)'),
+    ]:
+        resp_pdf_single = client.get(
+            reverse('exportar_pdf_transacciones'),
+            {
+                'report_type': rtype,
+                'include_status': '0',
+                'include_filters': '0',
+            },
+        )
+        assert resp_pdf_single.status_code == 200
+        texto_single = '\n'.join(
+            p.extract_text() or '' for p in PdfReader(BytesIO(resp_pdf_single.content)).pages
+        )
+        assert expected_col_header in texto_single
+        assert 'Estado' not in texto_single
+        assert 'Filtro aplicado' not in texto_single
+
+    # 5. Las vistas que ofrecen reportes incluyen el modal de opciones y su script
+    for url in [
+        reverse('lista_transacciones'),
+        reverse('detalle_cuenta', args=[acc_bs.id]),
+        reverse('detalle_proyecto', args=[proj.id]),
+    ]:
+        html = client.get(url).content.decode('utf-8')
+        assert 'id="reportOptionsModal"' in html
+        assert 'id="reportOptRate"' in html
+        assert 'id="reportOptStatus"' in html
+        assert 'id="reportOptCostCenter"' in html
+        assert 'id="reportOptOrganization"' in html
+        assert 'id="reportOptFilters"' in html
+        assert 'id="reportOptDate" class="cf-checkbox" checked disabled' in html
+        assert 'report_modal.js' in html
+
+    # 6. El script del modal persiste las preferencias confirmadas en localStorage
+    from pathlib import Path
+    modal_js = Path(settings.BASE_DIR, 'static/js/organizations/report_modal.js').read_text(encoding='utf-8')
+    assert 'report_column_prefs' in modal_js
+    assert 'include_cost_center' in modal_js
+    assert 'include_organization' in modal_js
+    assert 'localStorage.getItem' in modal_js
+    assert 'localStorage.setItem' in modal_js
+
+    # 7. Columna opcional Centro de Costo en todos los reportes (BCV, Real, Euros) en PDF y Excel
+    from organizations.models import CostCenter
+    cc = CostCenter.objects.create(organization=org, code='CC-90', name='Logística & Transporte')
+    Transaction.objects.filter(account=acc_bs).update(cost_center=cc)
+    Transaction.objects.filter(account=acc_usd).update(cost_center=cc)
+    # Transacción EUR queda sin centro de costo para validar respaldo '---'
+
+    for rtype, extra_cols in [
+        ('bcv', ['Fecha', 'Descripción', 'Monto (BS)', 'Tasa', 'Monto (USD)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
+        ('real', ['Fecha', 'Descripción', 'Monto (Dólares)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
+        ('eur', ['Fecha', 'Descripción', 'Monto (Euros)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
+    ]:
+        resp_xlsx_cc = client.get(
+            reverse('exportar_xlsx_transacciones'),
+            {'report_type': rtype, 'include_cost_center': '1'},
+        )
+        assert resp_xlsx_cc.status_code == 200
+        ws_cc = openpyxl.load_workbook(BytesIO(resp_xlsx_cc.content)).active
+        headers_cc = [ws_cc.cell(row=6, column=c).value for c in range(1, len(extra_cols) + 1)]
+        assert headers_cc == extra_cols
+        cc_col = extra_cols.index('Centro de Costo') + 1
+        expected_val = '---' if rtype == 'eur' else 'CC-90 - Logística & Transporte'
+        assert ws_cc.cell(row=7, column=cc_col).value == expected_val
+
+        resp_pdf_cc = client.get(
+            reverse('exportar_pdf_transacciones'),
+            {'report_type': rtype, 'include_cost_center': '1'},
+        )
+        assert resp_pdf_cc.status_code == 200
+        texto_pdf_cc = ' '.join(
+            ' '.join(
+                (p.extract_text() or '').split()
+            ) for p in PdfReader(BytesIO(resp_pdf_cc.content)).pages
+        )
+        assert 'Centro de Costo' in texto_pdf_cc
+        assert expected_val in texto_pdf_cc
+
+    # 8. Encabezado sin texto de organización (include_organization=0) en PDF y Excel (con y sin filtros)
+    for rtype in ('bcv', 'real', 'eur'):
+        resp_xlsx_no_org = client.get(
+            reverse('exportar_xlsx_transacciones'),
+            {
+                'report_type': rtype,
+                'include_organization': '0',
+                'include_filters': '0',
+            },
+        )
+        assert resp_xlsx_no_org.status_code == 200
+        ws_no_org = openpyxl.load_workbook(BytesIO(resp_xlsx_no_org.content)).active
+        assert ws_no_org.cell(row=2, column=1).value.startswith('Generado el:')
+        assert ws_no_org.cell(row=3, column=1).value is None
+        assert ws_no_org.cell(row=4, column=1).value == 'Fecha'
+
+        resp_pdf_no_org = client.get(
+            reverse('exportar_pdf_transacciones'),
+            {
+                'report_type': rtype,
+                'include_organization': '0',
+            },
+        )
+        assert resp_pdf_no_org.status_code == 200
+        texto_pdf_no_org = '\n'.join(
+            p.extract_text() or '' for p in PdfReader(BytesIO(resp_pdf_no_org.content)).pages
+        )
+        assert 'Organización:' not in texto_pdf_no_org
+        assert org.name not in texto_pdf_no_org
+        assert 'Generado el:' in texto_pdf_no_org
+
+
+@pytest.mark.django_db
+def test_reportes_visibles_segun_monedas_de_cuentas(client):
+    """Solo deben mostrarse opciones de reporte (BCV, Dólares, Euros) para las monedas presentes."""
+    from datetime import date
+    from organizations.models import Account, Project, ProjectUserAccess, Transaction
+
+    user = User.objects.create_user(username='monedas_rep', password='password')
+    org = Organization.objects.create(name='Org Monedas Reportes')
+    OrganizationAccess.objects.create(user=user, organization=org)
+    client.force_login(user)
+    session = client.session
+    session['org_id'] = org.id
+    session.save()
+
+    acc_eur = Account.objects.create(organization=org, currency=Account.CURRENCY_EUR, name='Caja EUR')
+    proj = Project.objects.create(organization=org, name='Proyecto Monedas')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+    Transaction.objects.create(
+        organization=org,
+        account=acc_eur,
+        project=proj,
+        date=date(2026, 6, 1),
+        description='Solo EUR',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        amount_eur=100.00,
+    )
+
+    # Solo Euros: oculta BCV y Dólares en Transacciones y en Detalle de Proyecto
+    for url in [reverse('lista_transacciones'), reverse('detalle_proyecto', args=[proj.id])]:
+        html = client.get(url).content.decode('utf-8')
+        assert html.count('report_type=eur') == 2  # PDF y Excel
+        assert 'report_type=bcv' not in html
+        assert 'report_type=real' not in html
+
+    # Agregar Bolívares (BS + EUR, sin USD): muestra BCV y Euros, oculta Dólares
+    acc_bs = Account.objects.create(organization=org, currency=Account.CURRENCY_BS, name='Banco BS')
+    Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        project=proj,
+        date=date(2026, 6, 2),
+        description='Movimiento BCV',
+        amount_bs=3600.00,
+        amount_usd=100.00,
+        daily_rate=36.00,
+    )
+    for url in [reverse('lista_transacciones'), reverse('detalle_proyecto', args=[proj.id])]:
+        html = client.get(url).content.decode('utf-8')
+        assert html.count('report_type=bcv') == 2
+        assert html.count('report_type=eur') == 2
+        assert 'report_type=real' not in html
+
+    # Agregar Dólares (BS + USD + EUR): muestra las 3 opciones en PDF y Excel
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Caja USD')
+    Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        project=proj,
+        date=date(2026, 6, 3),
+        description='Movimiento USD',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=50.00,
+    )
+    for url in [reverse('lista_transacciones'), reverse('detalle_proyecto', args=[proj.id])]:
+        html = client.get(url).content.decode('utf-8')
+        assert html.count('report_type=bcv') == 2
+        assert html.count('report_type=real') == 2
+        assert html.count('report_type=eur') == 2

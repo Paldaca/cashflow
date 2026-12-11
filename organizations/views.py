@@ -12,7 +12,7 @@ from django.core.paginator import Paginator
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.urls import reverse
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 from decimal import Decimal
 
@@ -385,6 +385,7 @@ def crear_organizacion(request):
 # --- Transacciones ---
 
 from io import BytesIO
+from xml.sax.saxutils import escape
 from django.http import HttpResponse
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter, landscape
@@ -603,6 +604,14 @@ def lista_transacciones(request):
         **currency_flags(a.currency for a in accounts_qs)
     })
 
+def _format_report_date(value):
+    """Formatea una fecha YYYY-MM-DD como DD/MM/YYYY para etiquetas de reporte."""
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').strftime('%d/%m/%Y')
+    except (TypeError, ValueError):
+        return str(value)
+
+
 @login_required
 def _get_report_data(request):
     org_id = request.session.get('org_id')
@@ -629,13 +638,20 @@ def _get_report_data(request):
     status_filter = request.GET.get('status', '')
 
     # Sanitizar valores 'None' que pueden venir de la URL
-    if date_from == 'None': date_from = None
-    if date_to == 'None': date_to = None
-    if account_id == 'None' or account_id == '': account_id = None
-    if project_id == 'None' or project_id == '': project_id = None
-    if selected_org_id == 'None' or selected_org_id == '': selected_org_id = None
-    if cost_center_id == 'None' or cost_center_id == '': cost_center_id = None
+    if date_from in ('None', ''): date_from = None
+    if date_to in ('None', ''): date_to = None
+    if account_id in ('None', ''): account_id = None
+    if project_id in ('None', ''): project_id = None
+    if selected_org_id in ('None', ''): selected_org_id = None
+    if cost_center_id in ('None', ''): cost_center_id = None
+    if search_query in ('None', None): search_query = ''
+    search_query = search_query.strip()
+    if status_filter in ('None', None): status_filter = ''
+    if tx_filter in ('None', '', None): tx_filter = 'all'
+    if filter_type in ('None', '', None): filter_type = 'all'
     
+    project = None
+    orgs_with_access = None
     if project_id:
         # Si filtramos por proyecto, buscamos transacciones de ese proyecto donde la org tenga acceso
         project = get_object_or_404(Project, id=project_id)
@@ -647,6 +663,10 @@ def _get_report_data(request):
         if not ((is_owner or is_shared) and has_user_access):
              return org, Transaction.objects.none(), report_type, {}, "Sin Acceso"
          
+        orgs_with_access = (
+            Organization.objects.filter(projects=project)
+            | Organization.objects.filter(shared_projects__project=project)
+        ).distinct()
         transactions = Transaction.objects.filter(project_id=project_id)
         if selected_org_id:
             transactions = transactions.filter(organization_id=selected_org_id)
@@ -699,25 +719,49 @@ def _get_report_data(request):
     today = timezone.localdate()
     
     filter_parts = []
+    if project is not None:
+        filter_parts.append(f"Proyecto: {project.name}")
+        if selected_org_id:
+            org_filter = orgs_with_access.filter(id=selected_org_id).first()
+            if org_filter:
+                filter_parts.append(f"Organización: {org_filter.name}")
+
+    if account_id:
+        acc_scope = Account.objects.filter(id=account_id)
+        acc_scope = acc_scope.filter(organization__in=orgs_with_access) if orgs_with_access is not None else acc_scope.filter(organization=org)
+        acc_filter = acc_scope.first()
+        if acc_filter:
+            filter_parts.append(f"Cuenta: {acc_filter.name}")
+
+    if tx_filter in ('bcv', 'real', 'eur'):
+        tx_labels = {
+            'bcv': "Transacciones BCV",
+            'real': "Transacciones Dólares",
+            'eur': "Transacciones Euros",
+        }
+        filter_parts.append(f"Tipo: {tx_labels[tx_filter]}")
+
     if category_ids:
         categories_qs = Category.objects.filter(id__in=category_ids)
+        categories_qs = categories_qs.filter(organization__in=orgs_with_access) if orgs_with_access is not None else categories_qs.filter(organization=org)
         if categories_qs.exists():
             names = ", ".join([c.name for c in categories_qs])
             filter_parts.append(f"Categorías: {names}")
 
     if cost_center_id:
-        cc_filter = CostCenter.objects.filter(id=cost_center_id).first()
+        cc_scope = CostCenter.objects.filter(id=cost_center_id)
+        cc_scope = cc_scope.filter(organization__in=orgs_with_access) if orgs_with_access is not None else cc_scope.filter(organization=org)
+        cc_filter = cc_scope.first()
         if cc_filter:
             filter_parts.append(f"Centro de Costo: {cc_filter.code} - {cc_filter.name}")
-
-    if selected_org_id:
-        org_filter = Organization.objects.filter(id=selected_org_id).first()
-        if org_filter:
-            filter_parts.append(f"Organización: {org_filter.name}")
     
     if status_filter:
-        status_display = status_filter.capitalize()
+        status_labels = dict(Transaction.STATUS_CHOICES)
+        status_display = status_labels.get(status_filter, status_filter.capitalize())
         filter_parts.append(f"Estado: {status_display}")
+
+    if search_query:
+        filter_parts.append(f"Búsqueda: {search_query}")
             
     if date_from or date_to:
         if date_from:
@@ -726,24 +770,24 @@ def _get_report_data(request):
             transactions = transactions.filter(date__lte=date_to)
         
         if date_from and date_to:
-            filter_parts.append(f"Rango: {date_from} a {date_to}")
+            filter_parts.append(
+                f"Rango: {_format_report_date(date_from)} a {_format_report_date(date_to)}"
+            )
         elif date_from:
-            filter_parts.append(f"Desde: {date_from}")
+            filter_parts.append(f"Desde: {_format_report_date(date_from)}")
         else:
-            filter_parts.append(f"Hasta: {date_to}")
+            filter_parts.append(f"Hasta: {_format_report_date(date_to)}")
     elif filter_type != 'all' and filter_type != 'custom':
         labels = {
             'day': "Hoy",
             'week': "Última semana",
             '15days': "Últimos 15 días",
             'month': "Último mes",
-            'quarter': "Trimestre",
+            'quarter': "Último trimestre",
             '6months': "Últimos 6 meses",
             'year': "Último año",
         }
-        if filter_type in labels:
-            filter_parts.append(labels[filter_type])
-            
+        start_date = None
         if filter_type == 'day':
             start_date = today
         elif filter_type == 'week':
@@ -758,10 +802,13 @@ def _get_report_data(request):
             start_date = today - timedelta(days=180)
         elif filter_type == 'year':
             start_date = today - timedelta(days=365)
-        transactions = transactions.filter(date__gte=start_date)
-        if filter_type == 'day':
-            # "Hoy" debe mostrar solo el día de hoy, no fechas futuras.
-            transactions = transactions.filter(date__lte=today)
+        if start_date:
+            transactions = transactions.filter(date__gte=start_date)
+            if filter_type == 'day':
+                # "Hoy" debe mostrar solo el día de hoy, no fechas futuras.
+                transactions = transactions.filter(date__lte=today)
+            if filter_type in labels:
+                filter_parts.append(f"Período: {labels[filter_type]}")
 
     filter_label = " | ".join(filter_parts) if filter_parts else "Todas"
         
@@ -776,11 +823,34 @@ def _get_report_data(request):
     
     return org, transactions, report_type, report_totals, filter_label
 
+def _parse_bool_param(request, name, default=True):
+    """Interpreta flags booleanos en query params (ej. '0'/'false' -> False)."""
+    val = request.GET.get(name)
+    if val is None or val == '':
+        return default
+    return val.strip().lower() not in ('0', 'false', 'no', 'off')
+
+
+def _format_cost_center(trans):
+    """Devuelve 'CÓDIGO - Nombre' del centro de costo asociado o '---' si no tiene."""
+    if trans.cost_center is None:
+        return "---"
+    return f"{trans.cost_center.code} - {trans.cost_center.name}"
+
+
 @login_required
 @requiere_cuenta
 def exportar_pdf_transacciones(request):
     org, transactions, report_type, report_totals, filter_label = _get_report_data(request)
-    now = timezone.now()
+    now = timezone.localtime()
+    is_single = report_type in ('real', 'eur')
+    show_rate = (not is_single) and _parse_bool_param(request, 'include_rate', True)
+    show_status = _parse_bool_param(request, 'include_status', True)
+    show_cost_center = _parse_bool_param(request, 'include_cost_center', False)
+    show_organization = _parse_bool_param(request, 'include_organization', True)
+    show_filters = _parse_bool_param(request, 'include_filters', True)
+    if show_cost_center:
+        transactions = transactions.select_related('cost_center')
     
     # --- Generación de PDF con ReportLab ---
     response = HttpResponse(content_type='application/pdf')
@@ -838,14 +908,16 @@ def exportar_pdf_transacciones(request):
     
     # Header
     elements.append(Paragraph("Balance General", title_style))
-    elements.append(Paragraph(f"<b>Organización:</b> {org.name}", info_style))
+    if show_organization:
+        elements.append(Paragraph(f"<b>Organización:</b> {escape(org.name)}", info_style))
     elements.append(Paragraph(f"<b>Generado el:</b> {now.strftime('%d/%m/%Y %H:%M')}", info_style))
     elements.append(Spacer(1, 0.5*cm))
-    elements.append(Paragraph(f"<b>Filtro aplicado:</b> {filter_label}", filter_style))
-    elements.append(Spacer(1, 0.5*cm))
+    if show_filters:
+        elements.append(Paragraph(f"<b>Filtro aplicado:</b> {escape(filter_label)}", filter_style))
+        elements.append(Spacer(1, 0.5*cm))
 
     # Datos de la tabla
-    if report_type in ('real', 'eur'):
+    if is_single:
         # Reportes de una sola moneda: dólares reales o euros. Misma estructura,
         # solo cambian la columna de origen, el símbolo y el encabezado.
         if report_type == 'real':
@@ -856,63 +928,101 @@ def exportar_pdf_transacciones(request):
         header = [
             Paragraph("Fecha", header_cell_style),
             Paragraph("Descripción", header_cell_style),
-            Paragraph("Referencia", header_cell_style),
             Paragraph(amount_header, header_cell_style),
-            Paragraph("Notas", header_cell_style),
-            Paragraph("Estado", header_cell_style)
         ]
+        if show_cost_center:
+            header.append(Paragraph("Centro de Costo", header_cell_style))
+        if show_status:
+            header.append(Paragraph("Estado", header_cell_style))
+
         data = [header]
         for trans in transactions:
-            data.append([
+            row_cells = [
                 trans.date.strftime("%d/%m/%Y"),
-                Paragraph(trans.description or "", cell_style),
-                trans.reference_number or "---",
+                Paragraph(escape(trans.description or ""), cell_style),
                 f"{getattr(trans, amount_attr) or 0:,.2f} {symbol}",
-                Paragraph(trans.notes or "", cell_style),
-                trans.get_status_display()
-            ])
+            ]
+            if show_cost_center:
+                row_cells.append(Paragraph(escape(_format_cost_center(trans)), cell_style))
+            if show_status:
+                row_cells.append(trans.get_status_display())
+            data.append(row_cells)
 
         if transactions:
-            data.append(["", "BALANCE TOTAL:", "", f"{report_totals[total_key] or 0:,.2f} {symbol}", "", ""])
+            total_row = ["", "BALANCE TOTAL:", f"{report_totals[total_key] or 0:,.2f} {symbol}"]
+            if show_cost_center:
+                total_row.append("")
+            if show_status:
+                total_row.append("")
+            data.append(total_row)
 
-        col_widths = [2.5*cm, 7.5*cm, 3.0*cm, 4.0*cm, 5.0*cm, 2.5*cm]
-        estado_col = 5
+        desc_width = 15.5 + (0 if show_status else 2.5) - (4.5 if show_cost_center else 0)
+        col_widths = (
+            [2.5*cm, desc_width*cm, 4.0*cm]
+            + ([4.5*cm] if show_cost_center else [])
+            + ([2.5*cm] if show_status else [])
+        )
+        right_cols = [2]
+        estado_col = (3 + (1 if show_cost_center else 0)) if show_status else None
     else:
         header = [
             Paragraph("Fecha", header_cell_style),
             Paragraph("Descripción", header_cell_style),
-            Paragraph("Referencia", header_cell_style),
             Paragraph("Monto (BS)", header_cell_style),
-            Paragraph("Tasa", header_cell_style),
-            Paragraph("Monto (USD)", header_cell_style),
-            Paragraph("Notas", header_cell_style),
-            Paragraph("Estado", header_cell_style)
         ]
+        if show_rate:
+            header.append(Paragraph("Tasa", header_cell_style))
+        header.append(Paragraph("Monto (USD)", header_cell_style))
+        if show_cost_center:
+            header.append(Paragraph("Centro de Costo", header_cell_style))
+        if show_status:
+            header.append(Paragraph("Estado", header_cell_style))
+
         data = [header]
         for trans in transactions:
-            data.append([
+            row_cells = [
                 trans.date.strftime("%d/%m/%Y"),
-                Paragraph(trans.description or "", cell_style),
-                trans.reference_number or "---",
+                Paragraph(escape(trans.description or ""), cell_style),
                 f"{trans.amount_bs:,.2f}",
-                f"{trans.daily_rate:,.4f}",
-                f"{trans.amount_usd:,.2f}",
-                Paragraph(trans.notes or "", cell_style),
-                trans.get_status_display()
-            ])
+            ]
+            if show_rate:
+                row_cells.append(f"{trans.daily_rate:,.4f}")
+            row_cells.append(f"{trans.amount_usd:,.2f}")
+            if show_cost_center:
+                row_cells.append(Paragraph(escape(_format_cost_center(trans)), cell_style))
+            if show_status:
+                row_cells.append(trans.get_status_display())
+            data.append(row_cells)
 
         if transactions:
-            data.append([
-                "", "", "BALANCE TOTAL:",
-                f"{report_totals['total_bs'] or 0:,.2f} Bs.",
-                "",
-                f"{report_totals['total_usd'] or 0:,.2f} $",
-                "",
-                ""
-            ])
+            total_row = ["", "BALANCE TOTAL:", f"{report_totals['total_bs'] or 0:,.2f} Bs."]
+            if show_rate:
+                total_row.append("")
+            total_row.append(f"{report_totals['total_usd'] or 0:,.2f} $")
+            if show_cost_center:
+                total_row.append("")
+            if show_status:
+                total_row.append("")
+            data.append(total_row)
 
-        col_widths = [2.2*cm, 4.8*cm, 2.5*cm, 3.2*cm, 2.2*cm, 3.2*cm, 4.7*cm, 2.4*cm]
-        estado_col = 7
+        desc_width = (
+            12.0
+            + (0 if show_rate else 2.2)
+            + (0 if show_status else 2.4)
+            - (3.6 if show_cost_center else 0)
+        )
+        col_widths = (
+            [2.2*cm, desc_width*cm, 3.2*cm]
+            + ([2.2*cm] if show_rate else [])
+            + [3.2*cm]
+            + ([3.6*cm] if show_cost_center else [])
+            + ([2.4*cm] if show_status else [])
+        )
+        bs_col = 2
+        rate_col = 3 if show_rate else None
+        usd_col = 4 if show_rate else 3
+        right_cols = [bs_col] + ([rate_col] if rate_col is not None else []) + [usd_col]
+        estado_col = (usd_col + 1 + (1 if show_cost_center else 0)) if show_status else None
     
     table = Table(data, colWidths=col_widths, repeatRows=1)
     
@@ -920,73 +1030,73 @@ def exportar_pdf_transacciones(request):
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#f8f9fa")),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#dee2e6")),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('ALIGN', (3, 1), (3, -1), 'RIGHT'), # Monto BS
-        ('ALIGN', (4, 1), (4, -1), 'RIGHT'), # Tasa
-        ('ALIGN', (5, 1), (5, -1), 'RIGHT'), # Monto USD
         ('FONTSIZE', (0, 1), (-1, -1), 8),
     ])
+    for col_idx in right_cols:
+        table_style.add('ALIGN', (col_idx, 1), (col_idx, -1), 'RIGHT')
     
     # Colores condicionales y negritas
     for i, trans in enumerate(transactions):
         idx = i + 1
-        if report_type in ('real', 'eur'):
+        if is_single:
             # Monto en la moneda propia de la cuenta (dólares reales o euros)
             amount = (trans.real_dollars if report_type == 'real' else trans.amount_eur) or 0
             if amount < 0:
-                table_style.add('TEXTCOLOR', (3, idx), (3, idx), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (2, idx), (2, idx), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (3, idx), (3, idx), colors.HexColor("#198754"))
-            table_style.add('FONTNAME', (3, idx), (3, idx), 'Helvetica-Bold')
+                table_style.add('TEXTCOLOR', (2, idx), (2, idx), colors.HexColor("#198754"))
+            table_style.add('FONTNAME', (2, idx), (2, idx), 'Helvetica-Bold')
         else:
             # Monto BS
             if trans.amount_bs < 0:
-                table_style.add('TEXTCOLOR', (3, idx), (3, idx), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (bs_col, idx), (bs_col, idx), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (3, idx), (3, idx), colors.HexColor("#198754"))
-            table_style.add('FONTNAME', (3, idx), (3, idx), 'Helvetica-Bold')
+                table_style.add('TEXTCOLOR', (bs_col, idx), (bs_col, idx), colors.HexColor("#198754"))
+            table_style.add('FONTNAME', (bs_col, idx), (bs_col, idx), 'Helvetica-Bold')
             
             # Monto USD (BCV)
             if trans.amount_usd < 0:
-                table_style.add('TEXTCOLOR', (5, idx), (5, idx), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (usd_col, idx), (usd_col, idx), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (5, idx), (5, idx), colors.HexColor("#198754"))
-            table_style.add('FONTNAME', (5, idx), (5, idx), 'Helvetica-Bold')
+                table_style.add('TEXTCOLOR', (usd_col, idx), (usd_col, idx), colors.HexColor("#198754"))
+            table_style.add('FONTNAME', (usd_col, idx), (usd_col, idx), 'Helvetica-Bold')
 
         # Estado
-        if trans.status == 'completado':
-            estado_color = "#198754"
-        elif trans.status == 'parcial':
-            estado_color = "#6366f1"
-        else:
-            estado_color = "#fd7e14"
-        table_style.add('TEXTCOLOR', (estado_col, idx), (estado_col, idx), colors.HexColor(estado_color))
-        table_style.add('FONTNAME', (estado_col, idx), (estado_col, idx), 'Helvetica-Bold')
+        if estado_col is not None:
+            if trans.status == 'completado':
+                estado_color = "#198754"
+            elif trans.status == 'parcial':
+                estado_color = "#6366f1"
+            else:
+                estado_color = "#fd7e14"
+            table_style.add('TEXTCOLOR', (estado_col, idx), (estado_col, idx), colors.HexColor(estado_color))
+            table_style.add('FONTNAME', (estado_col, idx), (estado_col, idx), 'Helvetica-Bold')
 
     # Estilo de la última fila (Balance)
     if transactions:
         last_row = len(data) - 1
         table_style.add('BACKGROUND', (0, last_row), (-1, last_row), colors.HexColor("#f1f1f1"))
         table_style.add('FONTNAME', (0, last_row), (-1, last_row), 'Helvetica-Bold')
-        table_style.add('ALIGN', (2, last_row), (2, last_row), 'RIGHT')
+        table_style.add('ALIGN', (1, last_row), (1, last_row), 'RIGHT')
         
-        if report_type in ('real', 'eur'):
+        if is_single:
             total_real = report_totals['total_real_usd' if report_type == 'real' else 'total_eur'] or 0
             if total_real < 0:
-                table_style.add('TEXTCOLOR', (3, last_row), (3, last_row), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (2, last_row), (2, last_row), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (3, last_row), (3, last_row), colors.HexColor("#198754"))
+                table_style.add('TEXTCOLOR', (2, last_row), (2, last_row), colors.HexColor("#198754"))
         else:
             total_bs = report_totals['total_bs'] or 0
             if total_bs < 0:
-                table_style.add('TEXTCOLOR', (3, last_row), (3, last_row), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (bs_col, last_row), (bs_col, last_row), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (3, last_row), (3, last_row), colors.HexColor("#198754"))
+                table_style.add('TEXTCOLOR', (bs_col, last_row), (bs_col, last_row), colors.HexColor("#198754"))
                 
             total_usd = report_totals['total_usd'] or 0
             if total_usd < 0:
-                table_style.add('TEXTCOLOR', (5, last_row), (5, last_row), colors.HexColor("#dc3545"))
+                table_style.add('TEXTCOLOR', (usd_col, last_row), (usd_col, last_row), colors.HexColor("#dc3545"))
             else:
-                table_style.add('TEXTCOLOR', (5, last_row), (5, last_row), colors.HexColor("#198754"))
+                table_style.add('TEXTCOLOR', (usd_col, last_row), (usd_col, last_row), colors.HexColor("#198754"))
 
     table.setStyle(table_style)
     elements.append(table)
@@ -1013,7 +1123,7 @@ def exportar_pdf_transacciones(request):
 @requiere_cuenta
 def exportar_xlsx_transacciones(request):
     org, transactions, report_type, report_totals, filter_label = _get_report_data(request)
-    now = timezone.now()
+    now = timezone.localtime()
 
     filename = f"balance_general_{org.name}_{now.strftime('%Y%m%d')}.xlsx"
 
@@ -1037,9 +1147,37 @@ def exportar_xlsx_transacciones(request):
     single_total_key = 'total_eur' if is_eur else 'total_real_usd'
     single_label = 'Euros' if is_eur else 'Dólares'
 
-    base_cols = 5 if is_single else 7  # columnas del reporte original (sin tocar)
-    amount_col = 4 if is_single else 6  # columna usada como fuente de los gráficos (Monto Dólares / Monto USD)
-    n_cols = base_cols + 3  # + Estado, Categoría, Saldo Acumulado
+    show_rate = (not is_single) and _parse_bool_param(request, 'include_rate', True)
+    show_status = _parse_bool_param(request, 'include_status', True)
+    show_cost_center = _parse_bool_param(request, 'include_cost_center', False)
+    show_organization = _parse_bool_param(request, 'include_organization', True)
+    show_filters = _parse_bool_param(request, 'include_filters', True)
+
+    if is_single:
+        headers = ['Fecha', 'Descripción', f'Monto ({single_label})']
+        column_widths = [12, 34, 18]
+        amount_col = 3
+    else:
+        headers = ['Fecha', 'Descripción', 'Monto (BS)']
+        column_widths = [12, 30, 16]
+        if show_rate:
+            headers.append('Tasa')
+            column_widths.append(12)
+        headers.append('Monto (USD)')
+        column_widths.append(16)
+        amount_col = 5 if show_rate else 4
+
+    if show_status:
+        headers.append('Estado')
+        column_widths.append(14)
+
+    if show_cost_center:
+        headers.append('Centro de Costo')
+        column_widths.append(24)
+
+    headers += ['Categoría', 'Saldo Acumulado']
+    column_widths += [22, 18]
+    n_cols = len(headers)
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=n_cols)
     title_cell = ws.cell(row=1, column=1, value=f"Balance {single_label if is_single else 'BCV'}")
@@ -1048,22 +1186,19 @@ def exportar_xlsx_transacciones(request):
     title_cell.fill = TITLE_FILL
     ws.row_dimensions[1].height = 24
 
-    info_rows = [
-        f"Organización: {org.name}",
-        f"Generado el: {now.strftime('%d/%m/%Y %H:%M')}",
-        f"Filtro aplicado: {filter_label}",
-    ]
+    info_rows = []
+    if show_organization:
+        info_rows.append(f"Organización: {org.name}")
+    info_rows.append(f"Generado el: {now.strftime('%d/%m/%Y %H:%M')}")
+    if show_filters:
+        info_rows.append(f"Filtro aplicado: {filter_label}")
+
     for i, text in enumerate(info_rows, start=2):
         ws.merge_cells(start_row=i, start_column=1, end_row=i, end_column=n_cols)
         cell = ws.cell(row=i, column=1, value=text)
         cell.alignment = Alignment(horizontal='center')
 
-    header_row = 6
-    if is_single:
-        headers = ['Fecha', 'Descripción', 'Referencia', f'Monto ({single_label})', 'Notas']
-    else:
-        headers = ['Fecha', 'Descripción', 'Referencia', 'Monto (BS)', 'Tasa', 'Monto (USD)', 'Notas']
-    headers += ['Estado', 'Categoría', 'Saldo Acumulado']
+    header_row = 2 + len(info_rows) + 1
 
     for col, text in enumerate(headers, start=1):
         cell = ws.cell(row=header_row, column=col, value=text)
@@ -1074,6 +1209,8 @@ def exportar_xlsx_transacciones(request):
     first_data_row = header_row + 1
     row = first_data_row
     transactions = transactions.prefetch_related('categories')
+    if show_cost_center:
+        transactions = transactions.select_related('cost_center')
     amount_col_letter = get_column_letter(amount_col)
     for trans in transactions:
         col = 1
@@ -1084,8 +1221,6 @@ def exportar_xlsx_transacciones(request):
 
         ws.cell(row=row, column=col, value=trans.description or '').border = THIN_BORDER
         col += 1
-        ws.cell(row=row, column=col, value=trans.reference_number or '---').border = THIN_BORDER
-        col += 1
 
         if is_single:
             amount = float(getattr(trans, single_attr) or 0)
@@ -1093,8 +1228,6 @@ def exportar_xlsx_transacciones(request):
             amount_cell.number_format = f'#,##0.00 "{single_symbol}"'
             amount_cell.font = NEG_FONT if amount < 0 else POS_FONT
             amount_cell.border = THIN_BORDER
-            col += 1
-            ws.cell(row=row, column=col, value=trans.notes or '').border = THIN_BORDER
             col += 1
         else:
             amount_bs = float(trans.amount_bs or 0)
@@ -1104,10 +1237,11 @@ def exportar_xlsx_transacciones(request):
             bs_cell.border = THIN_BORDER
             col += 1
 
-            rate_cell = ws.cell(row=row, column=col, value=float(trans.daily_rate or 0))
-            rate_cell.number_format = '#,##0.0000'
-            rate_cell.border = THIN_BORDER
-            col += 1
+            if show_rate:
+                rate_cell = ws.cell(row=row, column=col, value=float(trans.daily_rate or 0))
+                rate_cell.number_format = '#,##0.0000'
+                rate_cell.border = THIN_BORDER
+                col += 1
 
             amount_usd = float(trans.amount_usd or 0)
             usd_cell = ws.cell(row=row, column=col, value=amount_usd)
@@ -1116,18 +1250,20 @@ def exportar_xlsx_transacciones(request):
             usd_cell.border = THIN_BORDER
             col += 1
 
-            ws.cell(row=row, column=col, value=trans.notes or '').border = THIN_BORDER
+        if show_status:
+            estado_cell = ws.cell(row=row, column=col, value=trans.get_status_display())
+            estado_cell.border = THIN_BORDER
+            if trans.status == 'completado':
+                estado_cell.font = POS_FONT
+            elif trans.status == 'parcial':
+                estado_cell.font = Font(color='6366F1', bold=True)
+            else:
+                estado_cell.font = Font(color='FD7E14', bold=True)
             col += 1
 
-        estado_cell = ws.cell(row=row, column=col, value=trans.get_status_display())
-        estado_cell.border = THIN_BORDER
-        if trans.status == 'completado':
-            estado_cell.font = POS_FONT
-        elif trans.status == 'parcial':
-            estado_cell.font = Font(color='6366F1', bold=True)
-        else:
-            estado_cell.font = Font(color='FD7E14', bold=True)
-        col += 1
+        if show_cost_center:
+            ws.cell(row=row, column=col, value=_format_cost_center(trans)).border = THIN_BORDER
+            col += 1
 
         category_names = ', '.join(c.name for c in trans.categories.all()) or 'Sin categoría'
         ws.cell(row=row, column=col, value=category_names).border = THIN_BORDER
@@ -1144,7 +1280,6 @@ def exportar_xlsx_transacciones(request):
     last_data_row = row - 1
 
     if transactions:
-        ws.merge_cells(start_row=row, start_column=2, end_row=row, end_column=3)
         label_cell = ws.cell(row=row, column=2, value='BALANCE TOTAL:')
         label_cell.alignment = Alignment(horizontal='right')
         for col in range(1, n_cols + 1):
@@ -1154,23 +1289,21 @@ def exportar_xlsx_transacciones(request):
 
         if is_single:
             total = float(report_totals.get(single_total_key) or 0)
-            total_cell = ws.cell(row=row, column=4, value=total)
+            total_cell = ws.cell(row=row, column=3, value=total)
             total_cell.number_format = f'#,##0.00 "{single_symbol}"'
             total_cell.font = Font(bold=True, color='DC3545' if total < 0 else '198754')
         else:
             total_bs = float(report_totals.get('total_bs') or 0)
-            bs_cell = ws.cell(row=row, column=4, value=total_bs)
+            bs_cell = ws.cell(row=row, column=3, value=total_bs)
             bs_cell.number_format = '#,##0.00'
             bs_cell.font = Font(bold=True, color='DC3545' if total_bs < 0 else '198754')
 
             total_usd = float(report_totals.get('total_usd') or 0)
-            usd_cell = ws.cell(row=row, column=6, value=total_usd)
+            usd_cell = ws.cell(row=row, column=amount_col, value=total_usd)
             usd_cell.number_format = '#,##0.00 "$"'
             usd_cell.font = Font(bold=True, color='DC3545' if total_usd < 0 else '198754')
         row += 1
 
-    column_widths = [12, 34, 16, 18, 34] if is_single else [12, 30, 16, 16, 12, 16, 30]
-    column_widths += [14, 22, 18]
     for i, width in enumerate(column_widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.freeze_panes = ws.cell(row=header_row + 1, column=1)

@@ -23,12 +23,21 @@
                 <i class="fa-solid fa-file-pdf"></i> <span class="cf-hidden-sm-label">Reporte PDF</span> <i class="fa-solid fa-chevron-down cf-fs-xs"></i>
             </button>
             <div class="cf-dropdown__menu">
+                {% if has_bs %}
                 <a href="{% url 'exportar_pdf_transacciones' %}?project={{ project.id }}&report_type=bcv&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
                     <i class="fa-solid fa-building-columns"></i> Reporte BCV (Bs/$)
                 </a>
+                {% endif %}
+                {% if has_usd %}
                 <a href="{% url 'exportar_pdf_transacciones' %}?project={{ project.id }}&report_type=real&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
                     <i class="fa-solid fa-sack-dollar"></i> Reporte Dólares ($)
                 </a>
+                {% endif %}
+                {% if has_eur %}
+                <a href="{% url 'exportar_pdf_transacciones' %}?project={{ project.id }}&report_type=eur&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
+                    <i class="fa-solid fa-euro-sign"></i> Reporte Euros (€)
+                </a>
+                {% endif %}
             </div>
         </div>
         <div class="cf-dropdown">
@@ -36,12 +45,21 @@
                 <i class="fa-solid fa-file-excel"></i> <span class="cf-hidden-sm-label">Reporte Excel</span> <i class="fa-solid fa-chevron-down cf-fs-xs"></i>
             </button>
             <div class="cf-dropdown__menu">
+                {% if has_bs %}
                 <a href="{% url 'exportar_xlsx_transacciones' %}?project={{ project.id }}&report_type=bcv&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
                     <i class="fa-solid fa-building-columns"></i> Reporte BCV (Bs/$)
                 </a>
+                {% endif %}
+                {% if has_usd %}
                 <a href="{% url 'exportar_xlsx_transacciones' %}?project={{ project.id }}&report_type=real&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
                     <i class="fa-solid fa-sack-dollar"></i> Reporte Dólares ($)
                 </a>
+                {% endif %}
+                {% if has_eur %}
+                <a href="{% url 'exportar_xlsx_transacciones' %}?project={{ project.id }}&report_type=eur&filter_type={{ filter_type }}&date_from={{ date_from|default:'' }}&date_to={{ date_to|default:'' }}{% for cat_id in selected_categories %}&category={{ cat_id }}{% endfor %}&search={{ search|default:'' }}&tx_filter={{ tx_filter }}&status={{ status_filter }}&cost_center={{ selected_cost_center|default:'' }}&account={{ selected_account|default:'' }}" class="cf-dropdown__item" target="_blank">
+                    <i class="fa-solid fa-euro-sign"></i> Reporte Euros (€)
+                </a>
+                {% endif %}
             </div>
         </div>
         {% if not user_is_viewer %}
@@ -616,11 +634,13 @@
     </div>
 </div>
 {% endif %}
+{% include 'organizations/partials/report_options_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/organizations/fotos_transaccion.js' %}"></script>
 <script src="{% static 'js/organizations/detalle_proyecto.js' %}"></script>
+<script src="{% static 'js/organizations/report_modal.js' %}"></script>
 <script>
     CFFotos.init({
         maxFotos: 10,

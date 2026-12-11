@@ -60,29 +60,33 @@ Como usuario dentro de una organización activa, quiero ver los balances por mon
 ### HU-2: Filtrado unificado y exportación de reportes PDF y Excel
 Como usuario autorizado de una organización desbloqueada, quiero exportar en PDF o Excel las transacciones filtradas en la moneda seleccionada para compartir o archivar balances.
 
-- **CA-2.1 (Aplicación de filtros en `_get_report_data`):**
+- **CA-2.1 (Aplicación de filtros y etiqueta en `_get_report_data`):**
   - **Given** parámetros GET equivalentes a los filtros web (`report_type`, `tx_filter`, `category`, `cost_center`, `account`, `project`, `organization`, `status`, `search`, `filter_type`, `date_from`, `date_to`),
   - **When** se solicitan `/transacciones/exportar-pdf/` o `/transacciones/exportar-xlsx/`,
-  - **Then** el queryset filtra por las condiciones enviadas aplicando `.distinct()` ante búsqueda o categorías M2M, prioriza `date_from`/`date_to` sobre `filter_type`, ordena ascendentemente por `date, id`, construye `filter_label` descriptivo y calcula `report_totals` netos (`monto - comisión`); si `tx_filter` (`bcv`/`real`/`eur`) contradice `report_type`, devuelve cero filas.
+  - **Then** el queryset filtra por las condiciones enviadas aplicando `.distinct()` ante búsqueda o categorías M2M, prioriza `date_from`/`date_to` sobre `filter_type`, ordena ascendentemente por `date, id`, calcula `report_totals` netos (`monto - comisión`) y construye `filter_label` reflejando con precisión todos y únicamente los filtros activos aplicados (`Proyecto`, `Organización` solo dentro de proyecto, `Cuenta`, `Tipo`, `Categorías`, `Centro de Costo`, `Estado`, `Búsqueda` y `Rango`/`Desde`/`Hasta` o `Período`), devolviendo `"Todas"` si no hay filtros y cero filas si `tx_filter` (`bcv`/`real`/`eur`) contradice `report_type`.
 - **CA-2.2 (Autorización de exportación filtrada por proyecto):**
   - **Given** un parámetro `?project=<proj_id>` en la solicitud de exportación,
   - **When** la organización activa es dueña o compartida **y** el usuario tiene `ProjectUserAccess`,
   - **Then** exporta las transacciones del proyecto (permitiendo además acotar por `?organization=`); si carece de acceso, `_get_report_data` retorna queryset vacío con etiqueta `"Sin Acceso"`.
-- **CA-2.3 (Generación de PDF con ReportLab):**
-  - **Given** una solicitud a `GET /transacciones/exportar-pdf/`,
-  - **When** `report_type` es `bcv` (8 columnas: Fecha, Descripción, Referencia, Monto BS, Tasa, Monto USD, Notas, Estado) o `real`/`eur` (6 columnas de moneda única),
-  - **Then** responde `Content-Type: application/pdf` con adjunto `balance_general_<org>_YYYYMMDD.pdf` en carta horizontal, aplicando colores verde/rojo por signo, color por estado y fila final `"BALANCE TOTAL:"` (cuando hay transacciones).
-- **CA-2.4 (Generación de Excel `.xlsx` con openpyxl):**
-  - **Given** una solicitud a `GET /transacciones/exportar-xlsx/`,
-  - **When** `report_type` es `bcv`, `real` o `eur`,
-  - **Then** responde `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` con adjunto `balance_general_<org>_YYYYMMDD.xlsx`, encabezado estilizado, filas inmovilizadas (`freeze_panes`), columnas de `Estado`, `Categoría` (CSV) y `Saldo Acumulado` con fórmula Excel `=SUM(...)` sobre la columna de monto, y fila final `"BALANCE TOTAL:"` (cuando hay transacciones).
+- **CA-2.3 (Generación de PDF con ReportLab y columnas configurables):**
+  - **Given** una solicitud a `GET /transacciones/exportar-pdf/` (con parámetros opcionales `include_rate`, `include_status`, `include_organization`, `include_filters` por defecto `1`, e `include_cost_center` por defecto `0`),
+  - **When** `report_type` es `bcv` (hasta 7 columnas: obligatorias `Fecha`, `Descripción`, `Monto (BS)`, `Monto (USD)`, y opcionales `Tasa` según `include_rate`, `Centro de Costo` según `include_cost_center` y `Estado` según `include_status`) o `real`/`eur` (hasta 5 columnas: obligatorias `Fecha`, `Descripción`, `Monto (Dólares)`/`Monto (Euros)`, y opcionales `Centro de Costo` según `include_cost_center` y `Estado` según `include_status`), sin columnas `Referencia` ni `Notas`,
+  - **Then** responde `Content-Type: application/pdf` con adjunto `balance_general_<org>_YYYYMMDD.pdf` en carta horizontal, omitiendo el renglón `"Organización:"` si `include_organization=0` y el renglón `"Filtro aplicado:"` si `include_filters=0`, aplicando colores verde/rojo por signo, color por estado (si está visible), formato `código - nombre` (o `---`) en `Centro de Costo` con escape XML seguro en textos dinámicos y fila final `"BALANCE TOTAL:"` alineada a las columnas presentes (cuando hay transacciones).
+- **CA-2.4 (Generación de Excel `.xlsx` con openpyxl y columnas configurables):**
+  - **Given** una solicitud a `GET /transacciones/exportar-xlsx/` (con parámetros opcionales `include_rate`, `include_status`, `include_organization`, `include_filters` por defecto `1`, e `include_cost_center` por defecto `0`),
+  - **When** `report_type` es `bcv` (hasta 9 columnas: `Fecha`, `Descripción`, `Monto (BS)`, opcional `Tasa`, `Monto (USD)`, opcional `Estado`, opcional `Centro de Costo`, `Categoría`, `Saldo Acumulado`) o `real`/`eur` (hasta 7 columnas: `Fecha`, `Descripción`, `Monto (Dólares)`/`Monto (Euros)`, opcional `Estado`, opcional `Centro de Costo`, `Categoría`, `Saldo Acumulado`), sin columnas `Referencia` ni `Notas`,
+  - **Then** responde `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` con adjunto `balance_general_<org>_YYYYMMDD.xlsx`, encabezado estilizado, omitiendo la fila `"Organización:"` si `include_organization=0` y la fila `"Filtro aplicado:"` si `include_filters=0`, filas inmovilizadas (`freeze_panes`), `Centro de Costo` (`código - nombre` o `---`) cuando `include_cost_center=1`, `Categoría` (CSV), `Saldo Acumulado` con fórmula Excel `=SUM(...)` apuntando a la letra dinámica de la columna de monto, y fila final `"BALANCE TOTAL:"` (cuando hay transacciones).
+- **CA-2.5 (Modal previo de personalización, persistencia y visibilidad de opciones por moneda):**
+  - **Given** los menús de exportación a PDF o Excel en `Transacciones`, `Detalle de Proyecto` y `Detalle de Cuenta`,
+  - **When** existen cuentas (o transacciones de proyecto) en bolívares (`has_bs`), dólares (`has_usd`) y/o euros (`has_eur`), y el usuario hace clic en una opción de reporte disponible (`bcv`, `real` o `eur`),
+  - **Then** en `Transacciones` y `Detalle de Proyecto` únicamente se muestran las opciones de reporte cuyas monedas están presentes (`has_bs`, `has_usd`, `has_eur`), y al abrir el modal (`reportOptionsModal`) inicializa las casillas opcionales con la última selección confirmada en `localStorage.report_column_prefs` (por defecto `Tasa`, `Estado`, `Organización` en el encabezado y `Filtros aplicados` marcados, y `Centro de Costo` desmarcado; conservando `Fecha`, `Descripción` y `Montos` marcados sin opción a deseleccionar, y `Tasa` visible solo para `bcv`); al confirmar con **Generar Reporte**, persiste la selección en `localStorage.report_column_prefs` y abre el reporte con `include_rate`, `include_status`, `include_cost_center`, `include_organization` e `include_filters`.
 
 ---
 
 ## 5. Requisitos Funcionales y No Funcionales
 
 ### Requisitos Funcionales
-- **RF-01:** El nombre de archivo de ambos reportes sigue el patrón `balance_general_<org.name>_<YYYYMMDD>.<pdf|xlsx>`.
+- **RF-01:** El nombre de archivo de ambos reportes sigue el patrón `balance_general_<org.name>_<YYYYMMDD>.<pdf|xlsx>` y tanto la fecha del archivo como el encabezado `"Generado el: DD/MM/YYYY HH:MM"` se calculan en hora local (`America/Caracas`, vía `timezone.localtime()`).
 - **RF-02:** En `get_chart_data`, el cálculo de `evo_series` acumula diariamente `Sum(amount - fee)` ordenado cronológicamente por `date` y redondeado a 2 decimales.
 - **RF-03:** En `exportar_xlsx_transacciones`, las fechas se escriben como objetos `date` nativos con formato `DD/MM/YYYY` y las columnas numéricas conservan formatos `#,##0.00` (`#,##0.0000` para tasa).
 
@@ -105,7 +109,7 @@ Como usuario autorizado de una organización desbloqueada, quiero exportar en PD
 3. **Plantilla huérfana `templates/organizations/reportes/transacciones_pdf.html`:** Existe en el repositorio sin ninguna referencia en vistas ni tests (remanente previo a la migración a ReportLab).
 4. **Cálculo redundante en `home_organizacion`:** `home_organizacion` ejecuta consultas agregadas por separado para `totals`, `pending_totals`, `totals_all`, `totals_pending` y `recent_transactions` sobre el mismo queryset base.
 5. **Validación de parámetro `date_from`/`date_to` sin control de formato:** En `_get_report_data`, valores no fecha en `date_from`/`date_to` distintos de `'None'` podrían propagar `ValidationError` del ORM de Django.
-6. **Inyección de `filter_label` y `org.name` en `Paragraph` de ReportLab:** `Paragraph(f"<b>Filtro aplicado:</b> {filter_label}")` y `Paragraph(f"<b>Organización:</b> {org.name}")` interpolan texto sin escapar explícitamente etiquetas XML (`<`, `>`, `&`), lo cual podría fallar en ReportLab si una búsqueda o nombre contuviera caracteres XML reservados.
+6. **Validación mínima de textos dinámicos en ReportLab:** `exportar_pdf_transacciones` escapa con `xml.sax.saxutils.escape` los campos dinámicos (`org.name`, `filter_label` y `trans.description`) al construir `Paragraph`, manteniendo únicamente pendiente un saneamiento equivalente en otras vistas heredadas si las hubiera.
 
 ---
 

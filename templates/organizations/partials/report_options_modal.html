@@ -1,0 +1,72 @@
+<div class="cf-modal" id="reportOptionsModal" tabindex="-1" aria-hidden="true">
+    <div class="cf-modal__backdrop"></div>
+    <div class="cf-modal__dialog">
+        <div class="cf-modal__header cf-modal__header--primary">
+            <h5 class="cf-modal__title" id="reportOptionsModalTitle">Opciones del Reporte</h5>
+            <button type="button" class="cf-modal__close" data-cf-dismiss="modal" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="cf-modal__body">
+            <p class="cf-fs-sm cf-text-muted cf-mb-3" id="reportOptionsSubtitle">
+                Selecciona las columnas y opciones que deseas incluir en el reporte.
+            </p>
+
+            <div class="cf-mb-3">
+                <label class="cf-label cf-mb-2">Columnas a mostrar</label>
+                <div class="cf-flex cf-flex-col cf-gap-2">
+                    <label class="cf-option" style="padding: 0.6rem 0.85rem; cursor: not-allowed; opacity: 0.85;">
+                        <input type="checkbox" id="reportOptDate" class="cf-checkbox" checked disabled>
+                        <span class="cf-fw-medium" style="flex: 1;">Fecha</span>
+                        <span class="cf-badge cf-badge--info" style="font-size: 0.7rem; padding: 0.15rem 0.55rem;">Obligatoria</span>
+                    </label>
+                    <label class="cf-option" style="padding: 0.6rem 0.85rem; cursor: not-allowed; opacity: 0.85;">
+                        <input type="checkbox" id="reportOptDescription" class="cf-checkbox" checked disabled>
+                        <span class="cf-fw-medium" style="flex: 1;">Descripción</span>
+                        <span class="cf-badge cf-badge--info" style="font-size: 0.7rem; padding: 0.15rem 0.55rem;">Obligatoria</span>
+                    </label>
+                    <label class="cf-option" style="padding: 0.6rem 0.85rem; cursor: not-allowed; opacity: 0.85;">
+                        <input type="checkbox" id="reportOptAmounts" class="cf-checkbox" checked disabled>
+                        <span class="cf-fw-medium" id="reportOptAmountsLabel" style="flex: 1;">Montos</span>
+                        <span class="cf-badge cf-badge--info" style="font-size: 0.7rem; padding: 0.15rem 0.55rem;">Obligatoria</span>
+                    </label>
+                    <label class="cf-option" id="reportOptRateRow" style="padding: 0.6rem 0.85rem;">
+                        <input type="checkbox" id="reportOptRate" class="cf-checkbox" checked>
+                        <span class="cf-fw-medium" style="flex: 1;">Tasa</span>
+                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                    </label>
+                    <label class="cf-option" id="reportOptStatusRow" style="padding: 0.6rem 0.85rem;">
+                        <input type="checkbox" id="reportOptStatus" class="cf-checkbox" checked>
+                        <span class="cf-fw-medium" style="flex: 1;">Estado</span>
+                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                    </label>
+                    <label class="cf-option" id="reportOptCostCenterRow" style="padding: 0.6rem 0.85rem;">
+                        <input type="checkbox" id="reportOptCostCenter" class="cf-checkbox">
+                        <span class="cf-fw-medium" style="flex: 1;">Centro de Costo</span>
+                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="cf-divider cf-my-3"></div>
+
+            <div>
+                <label class="cf-label cf-mb-2">Encabezado del reporte</label>
+                <div class="cf-flex cf-flex-col cf-gap-2">
+                    <label class="cf-option" style="padding: 0.65rem 0.85rem;">
+                        <input type="checkbox" id="reportOptOrganization" class="cf-checkbox" checked>
+                        <span class="cf-fw-medium" style="flex: 1;">Mostrar texto con la organización</span>
+                    </label>
+                    <label class="cf-option" style="padding: 0.65rem 0.85rem;">
+                        <input type="checkbox" id="reportOptFilters" class="cf-checkbox" checked>
+                        <span class="cf-fw-medium" style="flex: 1;">Mostrar texto con los filtros aplicados</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="cf-modal__footer">
+            <button type="button" class="cf-btn cf-btn--secondary" data-cf-dismiss="modal">Cancelar</button>
+            <button type="button" class="cf-btn cf-btn--primary" id="confirmGenerateReportBtn">
+                <i class="fa-solid fa-file-arrow-down cf-me-1"></i> Generar Reporte
+            </button>
+        </div>
+    </div>
+</div>

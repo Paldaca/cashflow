@@ -54,4 +54,3 @@
 - Corregir `templates/organizations/cuentas.html` (línea 53) para que las cuentas en `USD` muestren su saldo `balance_real_usd` también bajo la clase `currency-bs-content`, evitando mostrar `0,00 Bs.`.
 - Envolver `guardar_cuenta` en `transaction.atomic()` para garantizar atomicidad entre la creación de la cuenta, la transacción de saldo inicial y su log de auditoría, y añadir `debug_event` en `eliminar_cuenta` y operaciones de categorías.
 - Incluir proyectos compartidos en el selector de filtros de `detalle_cuenta` (`views.py`, línea 1776).
-- Implementar la nueva feature futura de gestión de `CostCenter` por organización desde `superadmin_panel` (especificación independiente previa al desarrollo).

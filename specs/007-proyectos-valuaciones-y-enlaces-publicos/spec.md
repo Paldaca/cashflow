@@ -106,13 +106,13 @@ Como usuario `Editor` autorizado de un proyecto, quiero generar enlaces público
 
 ## 6. Casos Límite
 - **Generación de enlace sin organización en sesión:** `_get_project_for_share` devuelve `(None, None)` y `compartir_proyecto` responde JSON `400`, mientras que `listar_enlaces_compartidos` y `eliminar_enlace_compartido` dependen de `@requiere_cuenta` (que pasa si no hay `org_id`) y filtran por `ProjectUserAccess` sin requerir `org_id` en sesión.
-- **Proyecto con transacciones exclusivamente en `EUR`:** `lista_proyectos` anota `total_balance_eur`, y `detalle_proyecto` pasa `has_eur=True` a `kpi_balances.html`; sin embargo, la plantilla `proyectos.html` solo imprime `total_balance_usd`, `total_balance_real_usd` y `total_balance_bs`, el menú de reportes de `detalle_proyecto.html` solo ofrece BCV y Dólares, y la tabla de `proyecto_publico.html` solo muestra `$` (USD/BCV).
+- **Proyecto con transacciones exclusivamente en `EUR`:** `lista_proyectos` anota `total_balance_eur`, y `detalle_proyecto` pasa `has_eur=True` a `kpi_balances.html` y al menú de reportes (`Reporte Euros (€)` en PDF/Excel); sin embargo, la plantilla `proyectos.html` solo imprime `total_balance_usd`, `total_balance_real_usd` y `total_balance_bs`, y la tabla de `proyecto_publico.html` solo muestra `$` (USD/BCV).
 - **Proyecto cuya valuación solo tiene `amount_bs > 0` y `amount_usd = 0`:** `detalle_proyecto` y `proyecto_publico` calculan el progreso usando `covered_bs / val.amount_bs`, pero la plantilla `detalle_proyecto.html` (línea 85) imprime `val.covered_usd / val.amount_usd`.
 
 ---
 
 ## 7. Observaciones sobre Comportamientos Actuales
-1. **Soporte parcial de Euros en vistas de proyecto:** Aunque el backend (`lista_proyectos`, `detalle_proyecto`, `proyecto_publico`) calcula `EUR` y `kpi_balances.html` sí lo renderiza cuando `has_eur=True`, `templates/organizations/proyectos.html` omite `total_balance_eur`, `detalle_proyecto.html` omite las opciones de reporte `report_type=eur`, y `proyecto_publico.html` (líneas 197-208) omite la rama `amount_eur` en la tabla de transacciones.
+1. **Soporte parcial de Euros en vistas de proyecto:** Aunque el backend (`lista_proyectos`, `detalle_proyecto`, `proyecto_publico`) calcula `EUR` y `kpi_balances.html` junto con el menú de reportes de `detalle_proyecto.html` sí lo renderizan cuando `has_eur=True`, `templates/organizations/proyectos.html` omite `total_balance_eur` y `proyecto_publico.html` (líneas 197-208) omite la rama `amount_eur` en la tabla de transacciones.
 2. **Duplicación de lógica de filtrado/valuaciones:** `detalle_proyecto` y `proyecto_publico` duplican casi íntegramente ~140 líneas de filtrado, paginación y cálculo de progreso de valuaciones, y `ValuationForm.clean()` duplica el cálculo dual de `apply_dual_currency_amounts` (incluyendo el chequeo redundante `if rate < 0:` tras `if rate <= 0:`).
 3. **En `proyecto_publico` se calcula `valuations` pero `proyecto_publico.html` no las renderiza:** Solo se muestran KPIs, los 3 gráficos y la tabla de transacciones.
 

@@ -1,9 +1,12 @@
+from datetime import date
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from organizations.models import (
     Account,
+    CostCenter,
     Organization,
     OrganizationAccess,
     Project,
@@ -194,3 +197,254 @@ class SuperadminProjectAccessTests(TestCase):
     def test_dashboard_and_org_page_still_work(self):
         self.assertEqual(self.client.get(reverse('superadmin_dashboard')).status_code, 200)
         self.assertEqual(self.client.get(reverse('superadmin_organizaciones')).status_code, 200)
+
+
+class SuperadminCostCenterTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin_cc', 'acc@test.com', 'password123')
+        self.regular_user = User.objects.create_user('user_cc', 'ucc@test.com', 'password123')
+        self.org_a = Organization.objects.create(name='Empresa Alfa')
+        self.org_b = Organization.objects.create(name='Empresa Beta')
+        self.account_a = Account.objects.create(
+            organization=self.org_a, currency=Account.CURRENCY_BS, name='Cuenta Alfa'
+        )
+        self.client.login(username='admin_cc', password='password123')
+
+    def test_solo_superadmin_puede_acceder_a_centros_costo(self):
+        url = reverse('superadmin_centros_costo')
+        self.client.logout()
+        anon_resp = self.client.get(url)
+        self.assertEqual(anon_resp.status_code, 302)
+
+        self.client.login(username='user_cc', password='password123')
+        user_resp = self.client.get(url)
+        self.assertEqual(user_resp.status_code, 403)
+
+        self.client.login(username='admin_cc', password='password123')
+        admin_resp = self.client.get(url)
+        self.assertEqual(admin_resp.status_code, 200)
+        self.assertContains(admin_resp, 'Centros de Costo')
+        self.assertContains(admin_resp, 'Empresa Alfa')
+        self.assertContains(admin_resp, 'Empresa Beta')
+
+    def test_enlaces_navegacion_en_dashboard_y_organizaciones(self):
+        cc_url = reverse('superadmin_centros_costo')
+        dash_resp = self.client.get(reverse('superadmin_dashboard'))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, cc_url)
+
+        orgs_resp = self.client.get(reverse('superadmin_organizaciones'))
+        self.assertEqual(orgs_resp.status_code, 200)
+        self.assertContains(orgs_resp, f'{cc_url}#org-{self.org_a.id}')
+
+    def test_crear_y_validar_unicidad_por_organizacion(self):
+        create_url = reverse('superadmin_crear_centro_costo')
+        resp = self.client.post(create_url, {
+            'organization': self.org_a.id,
+            'code': '  CC-01  ',
+            'name': '  Operaciones  ',
+        })
+        self.assertRedirects(
+            resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_a.id}',
+            fetch_redirect_response=False,
+        )
+        cc = CostCenter.objects.get(organization=self.org_a)
+        self.assertEqual(cc.code, 'CC-01')
+        self.assertEqual(cc.name, 'Operaciones')
+
+        # Código duplicado (case-insensitive) dentro de la misma organización: rechazado
+        dup_resp = self.client.post(create_url, {
+            'organization': self.org_a.id,
+            'code': 'cc-01',
+            'name': 'Otro nombre',
+        })
+        self.assertRedirects(
+            dup_resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_a.id}',
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(CostCenter.objects.filter(organization=self.org_a).count(), 1)
+
+        # Campos en blanco: rechazado
+        blank_resp = self.client.post(create_url, {
+            'organization': self.org_a.id,
+            'code': '   ',
+            'name': 'Nombre válido',
+        })
+        self.assertEqual(blank_resp.status_code, 302)
+        self.assertEqual(CostCenter.objects.filter(organization=self.org_a).count(), 1)
+
+        # Mismo código en otra organización: permitido
+        other_resp = self.client.post(create_url, {
+            'organization': self.org_b.id,
+            'code': 'CC-01',
+            'name': 'Operaciones Beta',
+        })
+        self.assertRedirects(
+            other_resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_b.id}',
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(CostCenter.objects.filter(organization=self.org_b, code='CC-01').exists())
+
+    def test_editar_y_proteger_organizacion_con_transacciones(self):
+        cc = CostCenter.objects.create(organization=self.org_a, code='CC-10', name='Logística')
+        edit_url = reverse('superadmin_editar_centro_costo', args=[cc.id])
+
+        # Sin transacciones: permite editar código, nombre y cambiar de organización
+        resp = self.client.post(edit_url, {
+            'organization': self.org_b.id,
+            'code': 'CC-10B',
+            'name': 'Logística Beta',
+        })
+        self.assertRedirects(
+            resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_b.id}',
+            fetch_redirect_response=False,
+        )
+        cc.refresh_from_db()
+        self.assertEqual(cc.organization_id, self.org_b.id)
+        self.assertEqual(cc.code, 'CC-10B')
+        self.assertEqual(cc.name, 'Logística Beta')
+
+        # Con transacción asociada en org_a: impide mover de org_a a org_b
+        cc_org_a = CostCenter.objects.create(organization=self.org_a, code='CC-20', name='Nómina')
+        Transaction.objects.create(
+            organization=self.org_a,
+            account=self.account_a,
+            cost_center=cc_org_a,
+            date=date(2026, 6, 1),
+            description='Pago nómina',
+            amount_bs=100,
+            amount_usd=2,
+            daily_rate=50,
+        )
+        blocked_resp = self.client.post(
+            reverse('superadmin_editar_centro_costo', args=[cc_org_a.id]),
+            {
+                'organization': self.org_b.id,
+                'code': 'CC-20',
+                'name': 'Nómina Editada',
+            },
+        )
+        self.assertEqual(blocked_resp.status_code, 302)
+        cc_org_a.refresh_from_db()
+        self.assertEqual(cc_org_a.organization_id, self.org_a.id)
+        self.assertEqual(cc_org_a.name, 'Nómina')
+
+        # Edición manteniendo org_a: funciona aunque tenga transacciones
+        ok_resp = self.client.post(
+            reverse('superadmin_editar_centro_costo', args=[cc_org_a.id]),
+            {
+                'organization': self.org_a.id,
+                'code': 'CC-20-R',
+                'name': 'Nómina Actualizada',
+            },
+        )
+        self.assertRedirects(
+            ok_resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_a.id}',
+            fetch_redirect_response=False,
+        )
+        cc_org_a.refresh_from_db()
+        self.assertEqual(cc_org_a.code, 'CC-20-R')
+        self.assertEqual(cc_org_a.name, 'Nómina Actualizada')
+
+    def test_eliminar_conserva_transacciones_con_set_null(self):
+        cc = CostCenter.objects.create(organization=self.org_a, code='CC-DEL', name='Temporal')
+        tx = Transaction.objects.create(
+            organization=self.org_a,
+            account=self.account_a,
+            cost_center=cc,
+            date=date(2026, 6, 2),
+            description='Gasto temporal',
+            amount_bs=-50,
+            amount_usd=-1,
+            daily_rate=50,
+        )
+        del_resp = self.client.post(reverse('superadmin_eliminar_centro_costo', args=[cc.id]))
+        self.assertRedirects(
+            del_resp,
+            reverse('superadmin_centros_costo') + f'#org-{self.org_a.id}',
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(CostCenter.objects.filter(pk=cc.id).exists())
+        tx.refresh_from_db()
+        self.assertIsNone(tx.cost_center)
+
+    def test_get_en_rutas_mutacion_redirige(self):
+        cc = CostCenter.objects.create(organization=self.org_a, code='CC-GET', name='Prueba GET')
+        list_url = reverse('superadmin_centros_costo')
+        for url in (
+            reverse('superadmin_crear_centro_costo'),
+            reverse('superadmin_editar_centro_costo', args=[cc.id]),
+            reverse('superadmin_eliminar_centro_costo', args=[cc.id]),
+        ):
+            self.assertRedirects(self.client.get(url), list_url, fetch_redirect_response=False)
+
+    def test_compatibilidad_con_centros_y_transacciones_preexistentes(self):
+        # Simula centros de costo ya existentes en BD antes de usar el panel superadmin
+        cc_previo = CostCenter.objects.create(
+            organization=self.org_a, code='PREV-01', name='Sede Principal'
+        )
+        tx1 = Transaction.objects.create(
+            organization=self.org_a,
+            account=self.account_a,
+            cost_center=cc_previo,
+            date=date(2026, 5, 10),
+            description='Gasto previo 1',
+            amount_bs=-120,
+            amount_usd=-3,
+            daily_rate=40,
+        )
+        tx2 = Transaction.objects.create(
+            organization=self.org_a,
+            account=self.account_a,
+            cost_center=cc_previo,
+            date=date(2026, 5, 11),
+            description='Gasto previo 2',
+            amount_bs=-80,
+            amount_usd=-2,
+            daily_rate=40,
+        )
+
+        # 1. El listado superadmin muestra el centro preexistente con su conteo exacto de transacciones
+        list_resp = self.client.get(reverse('superadmin_centros_costo'))
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, 'PREV-01')
+        self.assertContains(list_resp, 'Sede Principal')
+        self.assertContains(list_resp, f'data-cc-edit="{cc_previo.id}"')
+        self.assertContains(list_resp, 'data-cc-tx="2"')
+
+        # 2. Al editarlo, conserva intacto el PK y las asociaciones existentes de transacciones
+        self.client.post(
+            reverse('superadmin_editar_centro_costo', args=[cc_previo.id]),
+            {
+                'organization': self.org_a.id,
+                'code': 'PREV-01A',
+                'name': 'Sede Central',
+            },
+        )
+        tx1.refresh_from_db()
+        tx2.refresh_from_db()
+        self.assertEqual(tx1.cost_center_id, cc_previo.id)
+        self.assertEqual(tx2.cost_center_id, cc_previo.id)
+        self.assertEqual(str(tx1.cost_center), 'PREV-01A - Sede Central')
+
+        # 3. Las transacciones siguen visibles y filtrables por ese centro en la org
+        OrganizationAccess.objects.create(organization=self.org_a, user=self.regular_user)
+        org_client = Client()
+        org_client.force_login(self.regular_user)
+        session = org_client.session
+        session['org_id'] = self.org_a.id
+        session.save()
+
+        tx_list_resp = org_client.get(
+            reverse('lista_transacciones'),
+            {'cost_center': cc_previo.id},
+        )
+        self.assertEqual(tx_list_resp.status_code, 200)
+        self.assertContains(tx_list_resp, 'Gasto previo 1')
+        self.assertContains(tx_list_resp, 'Gasto previo 2')
+        self.assertContains(tx_list_resp, 'PREV-01A - Sede Central')

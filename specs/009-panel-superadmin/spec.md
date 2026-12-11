@@ -31,7 +31,7 @@ Proporciona un área administrativa separada bajo `/superadmin/` exclusiva para 
 ### No-Objetivos
 - Permitir que un superadministrador entre a trabajar dentro de una organización como usuario regular.
 - Administrar `ProjectOrganizationAccess` (compartición entre organizaciones) desde `/superadmin/proyectos/` (actualmente la UI/endpoints de `/superadmin/proyectos/` administran `ProjectUserAccess`; `ProjectOrganizationAccess` solo se lee o se gestiona vía `/admin/`).
-- Administrar Centros de Costo (`CostCenter`) por organización en este panel (previsto como nueva feature futura fuera del alcance actual).
+- Administrar Centros de Costo (`CostCenter`) dentro de las vistas anteriores de `009` (documentado como feature independiente en `specs/012-centros-costo-superadmin/`).
 
 ---
 

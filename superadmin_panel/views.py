@@ -19,6 +19,7 @@ from accounts.models import Profile, SystemUpdateNotice
 from organizations.amounts import create_initial_balance_transaction
 from organizations.models import (
     Account,
+    CostCenter,
     Organization,
     OrganizationAccess,
     Project,
@@ -33,6 +34,7 @@ from .forms import (
     BcvRateForm,
     OrganizationAccessForm,
     ProjectAccessForm,
+    SuperadminCostCenterForm,
     SuperadminOrganizationForm,
     SuperadminOrganizationWizardForm,
     SuperadminUserCreateForm,
@@ -903,3 +905,125 @@ def desactivar_actualizacion(request, notice_id):
     )
     messages.success(request, 'Aviso desactivado correctamente.')
     return redirect('superadmin_actualizaciones')
+
+
+def _centros_costo_url(org_id=None):
+    url = reverse('superadmin_centros_costo')
+    return f'{url}#org-{org_id}' if org_id else url
+
+
+@superadmin_required
+def centros_costo(request):
+    """Listado CRUD de centros de costo agrupados por organización."""
+    orgs = list(Organization.objects.order_by('name'))
+    cost_centers = (
+        CostCenter.objects.select_related('organization')
+        .annotate(transactions_count=Count('transactions', distinct=True))
+        .order_by('code', 'name')
+    )
+
+    centers_by_org = {}
+    assigned_transactions = 0
+    total_centers = 0
+    for cc in cost_centers:
+        centers_by_org.setdefault(cc.organization_id, []).append(cc)
+        assigned_transactions += cc.transactions_count
+        total_centers += 1
+
+    org_rows = []
+    orgs_with_cc = 0
+    for org in orgs:
+        org_centers = centers_by_org.get(org.id, [])
+        if org_centers:
+            orgs_with_cc += 1
+        org_rows.append({
+            'org': org,
+            'cost_centers': org_centers,
+            'cost_centers_count': len(org_centers),
+            'transactions_count': sum(cc.transactions_count for cc in org_centers),
+        })
+
+    return render(request, 'superadmin_panel/centros_costo.html', {
+        'org_rows': org_rows,
+        'form': SuperadminCostCenterForm(),
+        'stats': {
+            'organizations': len(orgs),
+            'cost_centers': total_centers,
+            'orgs_with_cc': orgs_with_cc,
+            'assigned_transactions': assigned_transactions,
+        },
+    })
+
+
+@superadmin_required
+def guardar_centro_costo(request, cost_center_id=None):
+    if request.method != 'POST':
+        return redirect('superadmin_centros_costo')
+
+    cost_center = get_object_or_404(CostCenter, pk=cost_center_id) if cost_center_id else None
+    form = SuperadminCostCenterForm(request.POST, instance=cost_center)
+    if form.is_valid():
+        saved = form.save()
+        event_name = 'centro_costo.actualizado' if cost_center else 'centro_costo.creado'
+        action = 'actualizado' if cost_center else 'creado'
+        debug_event(
+            event_name,
+            user_id=request.user.id,
+            org_id=saved.organization_id,
+            cost_center_id=saved.id,
+            code=saved.code,
+        )
+        messages.success(
+            request,
+            f'Centro de costo "{saved.code} - {saved.name}" {action} correctamente en "{saved.organization.name}".',
+        )
+        return redirect(_centros_costo_url(saved.organization_id))
+
+    target_org_id = request.POST.get('organization') or (cost_center.organization_id if cost_center else None)
+    try:
+        target_org_id = int(target_org_id) if target_org_id else None
+    except (TypeError, ValueError):
+        target_org_id = cost_center.organization_id if cost_center else None
+
+    debug_event(
+        'centro_costo.validacion_fallida',
+        user_id=request.user.id,
+        org_id=target_org_id,
+        cost_center_id=cost_center_id,
+    )
+    messages.error(request, f'No se pudo guardar el centro de costo: {first_form_error(form)}')
+    return redirect(_centros_costo_url(target_org_id))
+
+
+@superadmin_required
+def eliminar_centro_costo(request, cost_center_id):
+    if request.method != 'POST':
+        return redirect('superadmin_centros_costo')
+
+    cost_center = get_object_or_404(CostCenter.objects.select_related('organization'), pk=cost_center_id)
+    org_id = cost_center.organization_id
+    org_name = cost_center.organization.name
+    code = cost_center.code
+    label = str(cost_center)
+    detached_transactions = cost_center.transactions.count()
+
+    with transaction.atomic():
+        cost_center.delete()
+
+    debug_event(
+        'centro_costo.eliminado',
+        user_id=request.user.id,
+        org_id=org_id,
+        cost_center_id=cost_center_id,
+        code=code,
+        detached_transactions=detached_transactions,
+    )
+    if detached_transactions:
+        messages.success(
+            request,
+            f'Centro de costo "{label}" eliminado de "{org_name}". '
+            f'{detached_transactions} transacción(es) quedaron sin centro de costo asignado.',
+        )
+    else:
+        messages.success(request, f'Centro de costo "{label}" eliminado de "{org_name}".')
+    return redirect(_centros_costo_url(org_id))
