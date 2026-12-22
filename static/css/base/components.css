@@ -1162,6 +1162,10 @@
     padding: 0.75rem;
 }
 
+#chartsGrid > .cf-card {
+    min-width: 0;
+}
+
 /* Título de las tarjetas de gráficos: reserva la altura de 2 líneas
    para que el gráfico empiece siempre a la misma altura en las 4
    tarjetas, sin importar si el título ocupa 1 o 2 líneas. */

@@ -8,11 +8,11 @@
   - **Verificación:** Persiste movimientos con `amount_bs`/`amount_usd`/`daily_rate`, `real_dollars`, `amount_eur`, comisiones por pista, estado y logs `created`/`updated`/`deleted` con `snapshot` JSON.
   - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/tests.py -k "balances_por_moneda" -p no:cacheprovider`
 
-- [x] **T2 — Listado `lista_transacciones` con filtros múltiples, búsqueda M2M sin duplicados, paginación y KPIs por pista**
+- [x] **T2 — Listado `lista_transacciones` con filtros múltiples, búsqueda M2M sin duplicados, paginación, gráficos colapsables y KPIs por pista**
   - **Criterios vinculados:** `CA-1.1`, `CA-1.2`, `CA-1.3`
-  - **Archivos:** `organizations/views.py`, `templates/organizations/transacciones.html`, `templates/organizations/partials/kpi_balances.html`, `static/js/Base/base.js`, `static/js/organizations/transacciones.js`
-  - **Verificación:** Aplica filtros combinados con `.distinct()`, calcula `balance_*`, `currency_totals` y `pending_*` usando sumas reales históricas en `amount_bs` y pagina de 20 en 20.
-  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_kpi_conversion_bs.py -p no:cacheprovider`
+  - **Archivos:** `organizations/views.py`, `templates/organizations/transacciones.html`, `templates/organizations/partials/kpi_balances.html`, `templates/organizations/partials/charts_grid.html`, `static/js/Base/base.js`, `static/js/organizations/transacciones.js`, `static/js/organizations/charts_panel.js`
+  - **Verificación:** Aplica filtros combinados con `.distinct()`, calcula `balance_*`, `currency_totals`, `pending_*` usando sumas reales históricas en `amount_bs` y `chart_data` por pista, pagina de 20 en 20 y oculta inicialmente los gráficos tras `"Visualizar gráficos"`/`"Ocultar gráficos"` con persistencia y refresco AJAX.
+  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_kpi_conversion_bs.py organizations/tests.py -k "kpi or graficos" -p no:cacheprovider`
 
 - [x] **T3 — Validación multimoneda (`TransactionForm` y `organizations/amounts.py`)**
   - **Criterios vinculados:** `CA-2.1`, `CA-2.2`, `RF-01`, `RF-02`

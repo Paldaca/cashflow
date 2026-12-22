@@ -668,6 +668,9 @@ function initTransacciones(config) {
                 if (kpiContainer && newKpiContent) {
                     kpiContainer.innerHTML = newKpiContent.innerHTML;
                 }
+                if (window.CFCharts) {
+                    CFCharts.updateFromDocument(doc);
+                }
             })
             .finally(() => {
                 container.classList.remove('is-loading');
@@ -732,6 +735,7 @@ function initTransacciones(config) {
             });
             // Prevenir submit normal
             filterForm.addEventListener('submit', e => e.preventDefault());
+            filterForm.addEventListener('cf:chartViewModeChange', updateDashboard);
         }
 
         if (!form) return;

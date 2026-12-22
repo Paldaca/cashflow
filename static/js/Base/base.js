@@ -47,6 +47,7 @@
                 if (kpiContainer) kpiContainer.classList.remove('is-loading');
                 applyCurrencyPreference();
                 if (typeof window.initResizableTables === 'function') window.initResizableTables();
+                if (window.CFCharts) window.CFCharts.updateFromDocument(doc);
             })
             .catch(function () {
                 container.classList.remove('is-loading');

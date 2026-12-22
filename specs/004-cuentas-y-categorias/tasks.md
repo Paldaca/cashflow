@@ -26,11 +26,11 @@
   - **Verificación:** Exige `POST`, `@viewer_restricted` y pertenencia a la organización en sesión antes de eliminar.
   - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/tests.py -k "viewer_restricted" -p no:cacheprovider`
 
-- [x] **T5 — Detalle de cuenta (`detalle_cuenta`) con KPIs, filtros múltiples y paginación**
+- [x] **T5 — Detalle de cuenta (`detalle_cuenta`) con KPIs, gráficos colapsables, filtros múltiples y paginación**
   - **Criterios vinculados:** `CA-2.1`, `CA-2.2`, `RF-01`
-  - **Archivos:** `organizations/views.py`, `templates/organizations/detalle_cuenta.html`
-  - **Verificación:** Filtra transacciones de la cuenta propia por búsqueda (con `.distinct()`), rango/periodo, categorías, centro de costo, proyecto y estado; pagina de 20 en 20 y calcula KPIs filtrados.
-  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/tests.py -k "balances_por_moneda" -p no:cacheprovider`
+  - **Archivos:** `organizations/views.py`, `templates/organizations/detalle_cuenta.html`, `templates/organizations/partials/charts_grid.html`, `static/js/organizations/charts_panel.js`, `static/js/organizations/transacciones.js`
+  - **Verificación:** Filtra transacciones de la cuenta propia por búsqueda (con `.distinct()`), rango/periodo, categorías, centro de costo, proyecto y estado; pagina de 20 en 20, calcula KPIs filtrados y `chart_data` en la moneda de la cuenta, y oculta inicialmente los gráficos tras el botón `"Visualizar gráficos"`/`"Ocultar gráficos"` con persistencia y refresco AJAX.
+  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/tests.py -k "balances_por_moneda or graficos" -p no:cacheprovider`
 
 - [x] **T6 — CRUD de categorías (`/categorias/` y `/configuracion/categorias/`) con retorno seguro `CATEGORY_RETURN_VIEWS`**
   - **Criterios vinculados:** `CA-3.1`, `CA-3.2`, `CA-3.3`

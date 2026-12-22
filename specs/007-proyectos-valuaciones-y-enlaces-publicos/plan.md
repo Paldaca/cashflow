@@ -20,7 +20,7 @@ La feature agrupa cuatro subcomponentes construidos en `organizations/`:
 | `organizations/urls.py` | Rutas `/proyectos/...` y `/valuaciones/...`. |
 | `organizations/admin.py` | Registro de `ProjectAdmin`, `ProjectOrganizationAccessAdmin`, `ProjectUserAccessAdmin`, `ValuationAdmin`. |
 | `templates/organizations/proyectos.html` | Listado de tarjetas de proyectos y modales de crear/editar/eliminar. |
-| `templates/organizations/detalle_proyecto.html` | KPIs, panel colapsable de valuaciones, 3 gráficos ApexCharts, filtros, tabla de transacciones y modales (transacción, valuación, compartir proyecto solo para `Editor`). |
+| `templates/organizations/detalle_proyecto.html` | KPIs, panel colapsable de valuaciones, gráficos ApexCharts (`partials/charts_grid.html`, incluyendo centro de costo según `show_costcenter_chart`), filtros, tabla de transacciones y modales (transacción, valuación, compartir proyecto solo para `Editor`). |
 | `templates/organizations/proyecto_publico_acceso.html` | Puerta de entrada con formulario de contraseña para destinatarios del enlace compartido (`hide_navbar`, `hide_sidebar`, `wide_layout`). |
 | `templates/organizations/proyecto_publico.html` | Vista pública sin chrome (`hide_navbar`, `hide_sidebar`, `wide_layout`) con KPIs, 3 gráficos y tabla filtrable. |
 | `templates/organizations/enlace_publico_invalido.html` | Página `404` amigable para enlaces manipulados, revocados o sin `password_hash`. |

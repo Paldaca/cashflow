@@ -20,7 +20,7 @@ Las entidades `Account`, `Category` y `CostCenter` pertenecen al núcleo `organi
 | `organizations/urls.py` | Rutas de `/configuracion/categorias/`, `/categorias/...` y `/cuentas/...`. |
 | `organizations/admin.py` | Registro de `AccountAdmin`, `CategoryAdmin` y `CostCenterAdmin`. |
 | `templates/organizations/cuentas.html` | Listado de cuentas y modales de creación/edición/eliminación. |
-| `templates/organizations/detalle_cuenta.html` | KPIs, filtros y tabla paginada de movimientos de la cuenta. |
+| `templates/organizations/detalle_cuenta.html` | KPIs, gráficos colapsables en la moneda de la cuenta (`partials/charts_grid.html` + botón `"Visualizar gráficos"`/`"Ocultar gráficos"`), filtros y tabla paginada de movimientos de la cuenta. |
 | `templates/organizations/categorias.html` | Vista clásica de categorías en tarjetas. |
 | `templates/organizations/configuracion_categorias.html` | Vista moderna de categorías dentro de Configuración con presets hexadecimales. |
 | `static/js/organizations/cuentas.js` | Manejo de modales, bloqueo de moneda en edición y visibilidad condicional de `daily_rate` solo para `BS`. |

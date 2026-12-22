@@ -1,0 +1,76 @@
+<div id="chartsSection"{% if charts_collapsible %} class="cf-hidden"{% endif %}>
+    {% if use_link_tabs %}
+    {# Selector por enlace usado en Inicio (/home/) #}
+    <div class="cf-flex cf-items-center cf-justify-between cf-mb-3">
+        <h5 class="cf-mb-0 cf-text-muted">Gráficos</h5>
+        <div class="cf-tab-group">
+            <a href="?view_mode=bcv" class="cf-tab {% if view_mode == 'bcv' %}is-active{% endif %}">BCV</a>
+            {% if has_usd %}<a href="?view_mode=real" class="cf-tab {% if view_mode == 'real' %}is-active{% endif %}">Dólares</a>{% endif %}
+            {% if has_eur %}<a href="?view_mode=eur" class="cf-tab {% if view_mode == 'eur' %}is-active{% endif %}">Euros</a>{% endif %}
+        </div>
+    </div>
+    {% else %}
+    <div id="chartsHeaderWrap">
+        {% if show_chart_tabs %}
+        <div class="cf-flex cf-items-center cf-justify-between cf-mb-3">
+            <h5 class="cf-mb-0 cf-text-muted">Gráficos</h5>
+            <div class="cf-tab-group">
+                {% if has_bs %}<button type="button" class="cf-tab {% if view_mode == 'bcv' %}is-active{% endif %}" data-chart-view-mode="bcv">BCV</button>{% endif %}
+                {% if has_usd %}<button type="button" class="cf-tab {% if view_mode == 'real' %}is-active{% endif %}" data-chart-view-mode="real">Dólares</button>{% endif %}
+                {% if has_eur %}<button type="button" class="cf-tab {% if view_mode == 'eur' %}is-active{% endif %}" data-chart-view-mode="eur">Euros</button>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="cf-grid cf-grid--4 cf-mb-4" id="chartsGrid">
+        <div class="cf-card">
+            <div class="cf-card__body cf-p-5">
+                <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
+                    <i class="fa-solid fa-chart-line cf-text-primary cf-me-2"></i>Evolución del Balance (<span id="evolutionChartCurrency">{{ chart_currency_label|default:"USD" }}</span>)
+                </h5>
+                <div id="evolutionChart" style="min-height: {{ chart_height|default:250 }}px;"></div>
+            </div>
+        </div>
+        <div class="cf-card">
+            <div class="cf-card__body cf-p-5">
+                <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
+                    <i class="fa-solid fa-chart-bar cf-text-primary cf-me-2"></i>Ingresos vs Gastos (Totales)
+                </h5>
+                <div id="totalsChart" style="min-height: {{ chart_height|default:250 }}px;"></div>
+            </div>
+        </div>
+        <div class="cf-card">
+            <div class="cf-card__body cf-p-5">
+                <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
+                    <i class="fa-solid fa-chart-pie cf-text-primary cf-me-2"></i>Gastos por Categoría
+                </h5>
+                <div id="categoryChart" style="min-height: {{ chart_height|default:250 }}px;"></div>
+            </div>
+        </div>
+        <div class="cf-card" id="costCenterChartCard">
+            <div class="cf-card__body cf-p-5">
+                <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
+                    <i class="fa-solid fa-chart-pie cf-text-primary cf-me-2"></i>Gastos por Centro de Costo
+                </h5>
+                <div id="costCenterChart" style="min-height: {{ chart_height|default:250 }}px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="chartDataJson">{
+        "view_mode": "{{ view_mode|default:'bcv'|escapejs }}",
+        "currency_symbol": "{{ chart_currency_symbol|default:'$'|escapejs }}",
+        "currency_label": "{{ chart_currency_label|default:'USD'|escapejs }}",
+        "cat_labels": {{ chart_data.cat_labels|safe }},
+        "cat_series": {{ chart_data.cat_series|safe }},
+        "cat_colors": {{ chart_data.cat_colors|safe }},
+        "total_income": {{ chart_data.total_income|safe }},
+        "total_expense": {{ chart_data.total_expense|safe }},
+        "evo_labels": {{ chart_data.evo_labels|safe }},
+        "evo_series": {{ chart_data.evo_series|safe }},
+        "cc_labels": {{ chart_data.cc_labels|safe }},
+        "cc_percentages": {{ chart_data.cc_percentages|safe }}
+    }</script>
+</div>

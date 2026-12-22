@@ -170,50 +170,8 @@
     </div>
 </div>
 
-{# Los gráficos siguen mostrando una moneda a la vez, con su propio selector: mezclar monedas sin convertirlas daría una serie sin sentido. #}
-<div class="cf-flex cf-items-center cf-justify-between cf-mb-3">
-    <h5 class="cf-mb-0 cf-text-muted">Gráficos</h5>
-    <div class="cf-tab-group">
-        <a href="?view_mode=bcv" class="cf-tab {% if view_mode == 'bcv' %}is-active{% endif %}">BCV</a>
-        {% if has_usd %}<a href="?view_mode=real" class="cf-tab {% if view_mode == 'real' %}is-active{% endif %}">Dólares</a>{% endif %}
-        {% if has_eur %}<a href="?view_mode=eur" class="cf-tab {% if view_mode == 'eur' %}is-active{% endif %}">Euros</a>{% endif %}
-    </div>
-</div>
-
-<div class="cf-grid cf-grid--4 cf-mb-4">
-    <div class="cf-card">
-        <div class="cf-card__body cf-p-5">
-            <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
-                <i class="fa-solid fa-chart-line cf-text-primary cf-me-2"></i>Evolución del Balance ({% if view_mode == 'eur' %}EUR{% else %}USD{% endif %})
-            </h5>
-            <div id="evolutionChart" style="min-height: 300px;"></div>
-        </div>
-    </div>
-    <div class="cf-card">
-        <div class="cf-card__body cf-p-5">
-            <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
-                <i class="fa-solid fa-chart-bar cf-text-primary cf-me-2"></i>Ingresos vs Gastos (Totales)
-            </h5>
-            <div id="totalsChart" style="min-height: 300px;"></div>
-        </div>
-    </div>
-    <div class="cf-card">
-        <div class="cf-card__body cf-p-5">
-            <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
-                <i class="fa-solid fa-chart-pie cf-text-primary cf-me-2"></i>Gastos por Categoría
-            </h5>
-            <div id="categoryChart" style="min-height: 300px;"></div>
-        </div>
-    </div>
-    <div class="cf-card" id="costCenterChartCard">
-        <div class="cf-card__body cf-p-5">
-            <h5 class="cf-card__title cf-chart-card__title cf-mb-4">
-                <i class="fa-solid fa-chart-pie cf-text-primary cf-me-2"></i>Gastos por Centro de Costo
-            </h5>
-            <div id="costCenterChart" style="min-height: 300px;"></div>
-        </div>
-    </div>
-</div>
+{# Los gráficos muestran una moneda a la vez, con su propio selector. #}
+{% include 'organizations/partials/charts_grid.html' with use_link_tabs=True chart_height=300 %}
 
 <div class="cf-grid cf-grid--kpi">
     <div class="cf-card" id="card-rates">
@@ -360,76 +318,10 @@
         if (bcvVal === '--') updateRatesFrontend();
         syncHeights();
         window.addEventListener('resize', syncHeights);
-
-        // Check cost center chart preference
-        const showCostCenterChart = localStorage.getItem('show_costcenter_chart') !== 'no';
-        const costCenterCard = document.getElementById('costCenterChartCard');
-        if (!showCostCenterChart && costCenterCard) {
-            costCenterCard.style.display = 'none';
-        }
-
-        // --- Gráficos ApexCharts ---
-        const commonOptions = {
-            chart: { toolbar: { show: false }, zoom: { enabled: false }, fontFamily: 'inherit', height: 300 },
-            noData: { text: 'No hay datos suficientes', style: { color: '#888', fontSize: '14px' } }
-        };
-
-        // 1. Gastos por Categoría
-        new ApexCharts(document.querySelector("#categoryChart"), {
-            ...commonOptions,
-            series: {{ chart_data.cat_series|safe }},
-            labels: {{ chart_data.cat_labels|safe }},
-            colors: {{ chart_data.cat_colors|safe }},
-            chart: { ...commonOptions.chart, type: 'donut' },
-            legend: { position: 'bottom' },
-            tooltip: { y: { formatter: (v) => `{% if view_mode == 'eur' %}€{% else %}${% endif %}${v.toLocaleString('de-DE')}` } }
-        }).render();
-
-        // 2. Ingresos vs Gastos (Totales)
-        new ApexCharts(document.querySelector("#totalsChart"), {
-            ...commonOptions,
-            series: [{
-                name: 'Total',
-                data: [{{ chart_data.total_income|safe }}, {{ chart_data.total_expense|safe }}]
-            }],
-            xaxis: { categories: ['Ingresos', 'Gastos'] },
-            colors: ['#198754', '#dc3545'],
-            chart: { ...commonOptions.chart, type: 'bar' },
-            plotOptions: { bar: { columnWidth: '50%', distributed: true, borderRadius: 4 } },
-            legend: { show: false },
-            tooltip: { y: { formatter: (v) => `{% if view_mode == 'eur' %}€{% else %}${% endif %}${v.toLocaleString('de-DE')}` } }
-        }).render();
-
-        // 3. Evolución del Saldo
-        new ApexCharts(document.querySelector("#evolutionChart"), {
-            ...commonOptions,
-            series: [{ name: 'Saldo', data: {{ chart_data.evo_series|safe }}, color: '#0d6efd' }],
-            xaxis: { 
-                type: 'datetime',
-                categories: {{ chart_data.evo_labels|safe }},
-                labels: { format: 'dd/MM/yy' }
-            },
-            chart: { ...commonOptions.chart, type: 'area' },
-            stroke: { curve: 'smooth', width: 2 },
-            fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.45, opacityTo: 0.05 } },
-            dataLabels: { enabled: false },
-            tooltip: { x: { format: 'dd/MM/yyyy' }, y: { formatter: (v) => `{% if view_mode == 'eur' %}€{% else %}${% endif %}${v.toLocaleString('de-DE')}` } }
-        }).render();
-
-        // 4. Gastos por Centro de Costo (Porcentajes) - only if enabled
-        if (showCostCenterChart) {
-            new ApexCharts(document.querySelector("#costCenterChart"), {
-                ...commonOptions,
-                series: {{ chart_data.cc_percentages|safe }},
-                labels: {{ chart_data.cc_labels|safe }},
-                colors: ['#0d6efd', '#6f42c1', '#20c997', '#fd7e14', '#dc3545', '#ffc107', '#17a2b8', '#6610f2', '#e83e8c', '#6c757d'],
-                chart: { ...commonOptions.chart, type: 'pie' },
-                legend: { position: 'bottom' },
-                tooltip: { y: { formatter: (v) => `${v.toFixed(2)}%` } },
-                plotOptions: { pie: { donut: { show: false }, dataLabels: { offset: -5 } } },
-                dataLabels: { enabled: true, formatter: (val) => `${val.toFixed(1)}%` }
-            }).render();
-        }
     });
+</script>
+<script src="{% static 'js/organizations/charts_panel.js' %}"></script>
+<script>
+    CFCharts.init({ height: 300 });
 </script>
 {% endblock %}

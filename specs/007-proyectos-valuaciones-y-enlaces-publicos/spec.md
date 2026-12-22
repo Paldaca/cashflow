@@ -20,7 +20,7 @@ Permite gestionar proyectos financieros que pueden pertenecer a una organizació
 ### Objetivos
 - Mostrar al usuario únicamente los proyectos que pertenecen a la organización activa o están compartidos con ella (`ProjectOrganizationAccess`) **y** en los que además posee acceso individual (`ProjectUserAccess`), asignando automáticamente `ProjectUserAccess` al creador de un proyecto nuevo.
 - Restringir la edición y eliminación de la entidad `Project` exclusivamente a la organización propietaria (`project.organization == org`).
-- Consolidar en `detalle_proyecto` todas las transacciones vinculadas al proyecto sin importar cuál de las organizaciones con acceso las registró, calculando KPIs por pista monetaria (`BS`, `USD`, `EUR`), saldo pendiente, gráficos ApexCharts en modo BCV y balances totales en el listado de proyectos.
+- Consolidar en `detalle_proyecto` todas las transacciones vinculadas al proyecto sin importar cuál de las organizaciones con acceso las registró, calculando KPIs por pista monetaria (`BS`, `USD`, `EUR`), saldo pendiente, gráficos ApexCharts (incluyendo `Gastos por Centro de Costo` cuando está activo en configuración) y balances totales en el listado de proyectos.
 - Gestionar valuaciones (`Valuation`) con conversión dual `USD`/`BS` y barra de progreso (`covered / amount`, tope `100%`) calculada con los ingresos positivos asociados a cada valuación.
 - Emitir enlaces públicos firmados (`django.core.signing`) y persistidos en `ProjectShareLink`, restringidos a usuarios `Editor` (sin contraseña maestra previa) y protegidos cada uno con un hash de contraseña propio (`make_password`) exigido al destinatario al abrir el enlace, permitiendo listarlos y revocarlos en tiempo real.
 
@@ -55,7 +55,7 @@ Como usuario autorizado de un proyecto, quiero ver su detalle consolidado con KP
 - **CA-2.1 (Detalle consolidado multi-organización y activación dinámica de monedas):**
   - **Given** un proyecto accesible (propio o compartido) con `ProjectUserAccess` para el usuario,
   - **When** accede a `/proyectos/detalle/<proj_id>/`,
-  - **Then** visualiza todas las transacciones del proyecto (sin filtrar por la organización en sesión), las banderas `has_bs`/`has_usd`/`has_eur` derivadas de las cuentas de las transacciones del proyecto, los 3 gráficos ApexCharts en modo BCV (`Evolución del Balance`, `Ingresos vs Gastos`, `Gastos por Categoría`), filtros combinados (con paginación de 20/página) y el modal de transacción con selectores dinámicos de organización, cuenta, categoría y centro de costo según las organizaciones con acceso.
+  - **Then** visualiza todas las transacciones del proyecto (sin filtrar por la organización en sesión), las banderas `has_bs`/`has_usd`/`has_eur` derivadas de las cuentas de las transacciones del proyecto, los gráficos ApexCharts (`Evolución del Balance`, `Ingresos vs Gastos`, `Gastos por Categoría` y `Gastos por Centro de Costo` si `localStorage.show_costcenter_chart !== 'no'`), filtros combinados (con paginación de 20/página) y el modal de transacción con selectores dinámicos de organización, cuenta, categoría y centro de costo según las organizaciones con acceso.
 - **CA-2.2 (Bloqueo de proyecto sin `ProjectUserAccess`):**
   - **Given** un proyecto de la organización activa o compartido con ella donde el usuario actual **no** tiene `ProjectUserAccess`,
   - **When** intenta abrir `/proyectos/detalle/<proj_id>/`,

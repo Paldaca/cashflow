@@ -19,7 +19,7 @@ La funcionalidad combina persistencia relacional en `organizations/models.py`, v
 | `organizations/forms.py` | `TransactionForm` (líneas 8-192) y `TransactionPhotosForm` (coordinado en `guardar_transaccion`). |
 | `organizations/views.py` | `CURRENCY_TRACKS`, `balance_aggregates`, `currency_totals`, `filter_by_track`, `lista_transacciones` (401-603), `_safe_next_url`, `_transacciones_accesibles`, `guardar_transaccion`, `eliminar_transaccion`, `detalle_transaccion` (1189-1381). |
 | `organizations/urls.py` | Rutas `/transacciones/`, `guardar/`, `guardar/<trans_id>/`, `eliminar/<trans_id>/`, `detalle/<trans_id>/`. |
-| `templates/organizations/transacciones.html` | Vista principal con KPIs (`partials/kpi_balances.html`), barra de filtros dinámicos, tabla paginada y modal de creación/edición. |
+| `templates/organizations/transacciones.html` | Vista principal con KPIs (`partials/kpi_balances.html`), gráficos colapsables (`partials/charts_grid.html` + botón `"Visualizar gráficos"`/`"Ocultar gráficos"`), barra de filtros dinámicos, tabla paginada y modal de creación/edición. |
 | `templates/organizations/partials/kpi_balances.html` | Tarjetas KPI compartidas con proyectos (`balance`, `ingresos`, `gastos` y `pendiente`). |
 | `templates/organizations/partials/detalle_transaccion.html` | Parcial HTML cargado por AJAX para el modal de detalle + auditoría creación/edición. |
 | `static/js/organizations/transacciones.js`, `static/js/Base/base.js` | Lógica de modo de moneda por cuenta, cálculo de tasa automática vía `/bcv/rates/`, búsqueda/ordenamiento AJAX (`updateTransactionsContainer`), estado `custom` de rango de fechas. |

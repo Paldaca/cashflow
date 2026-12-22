@@ -42,7 +42,7 @@ Como usuario autenticado de una organización con cuentas o proyectos compartido
 - **CA-1.2 (Filtros combinados, búsqueda M2M sin duplicados y orden):**
   - **Given** transacciones en la organización con categorías, centros de costo, proyectos, cuentas y estados variados,
   - **When** el usuario filtra por `search`, `category` (múltiple o CSV), `cost_center`, `project`, `account`, `tx_filter` (`all`/`bcv`/`real`/`eur`), `status`, `filter_type` (`day`/`week`/`15days`/`month`/`quarter`/`6months`/`year`/`all`/`custom`) o `date_from`/`date_to` (los cuales prevalecen sobre `filter_type`),
-  - **Then** el queryset aplica `.distinct()` ante relaciones M2M (`categories`) evitando filas repetidas y actualiza tanto la tabla paginada como las tarjetas KPI.
+  - **Then** el queryset aplica `.distinct()` ante relaciones M2M (`categories`) evitando filas repetidas y actualiza la tabla paginada, las tarjetas KPI y los gráficos ApexCharts (incluyendo `Gastos por Centro de Costo` si `localStorage.show_costcenter_chart !== 'no'`, ocultos inicialmente bajo el botón `"Visualizar gráficos"`/`"Ocultar gráficos"` junto a los botones de reportes con persistencia por usuario).
 - **CA-1.3 (KPIs por moneda, sumas históricas y saldo pendiente):**
   - **Given** transacciones en `BS` registradas a distintas tasas `daily_rate` y/o transacciones en `USD`/`EUR` o en estado `pendiente`,
   - **When** se renderizan los KPIs en `/transacciones/`,

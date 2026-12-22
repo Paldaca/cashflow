@@ -19,7 +19,7 @@ Resuelve dos necesidades de análisis y rendición de cuentas:
 
 ### Objetivos
 - Mostrar en `/home/` los KPIs globales históricos (Balance, Ingresos, Gastos y totales `pendiente`) separados por moneda activa de la organización (`BS`, `USD`, `EUR`), activando el bloque `BS` por defecto si la organización aún no tiene cuentas.
-- Renderizar 4 gráficos ApexCharts (`Evolución del Balance`, `Ingresos vs Gastos`, `Gastos por Categoría`, `Gastos por Centro de Costo`) filtrados por el selector `?view_mode=bcv|real|eur`, respetando la preferencia local `show_costcenter_chart`.
+- Renderizar hasta 4 gráficos ApexCharts (`Evolución del Balance`, `Ingresos vs Gastos`, `Gastos por Categoría` y, cuando `localStorage.show_costcenter_chart !== 'no'`, `Gastos por Centro de Costo`) compartidos entre Inicio (`/home/`), `Transacciones`, `Mis Cuentas` (`detalle_cuenta`) y `Proyectos` (`detalle_proyecto`), usando en `/home/` el selector `?view_mode=bcv|real|eur`, en `detalle_cuenta` la moneda de la cuenta y ocultando inicialmente los gráficos en `Transacciones` y `Mis Cuentas` tras un botón con persistencia (`Visualizar gráficos` / `Ocultar gráficos`).
 - Mostrar las tasas oficiales (`USD` y `EUR` BCV) y paralelas vigentes con respaldo asíncrono en navegador (`/bcv/rates/`) si el render inicial falló (`"--"`).
 - Exportar reportes `PDF` (ReportLab) y `XLSX` (openpyxl) adaptados al `report_type` (`bcv`, `real`, `eur`) aplicando exactamente los filtros de búsqueda, categorías, centro de costo, cuenta, proyecto, organización, estado, pista (`tx_filter`) y periodo/rango de fechas.
 - Proteger las exportaciones filtradas por `project` verificando que la organización activa sea dueña o compartida **y** que el usuario tenga `ProjectUserAccess`.
@@ -44,10 +44,10 @@ Como usuario dentro de una organización activa, quiero ver los balances por mon
   - **Given** una organización con cuentas en una o más monedas (`BS`, `USD`, `EUR`) y transacciones completadas, parciales o pendientes,
   - **When** el usuario abre `/home/`,
   - **Then** las tarjetas `VISTA GLOBAL`, `Ingresos` y `Gastos` muestran las filas únicamente de las monedas en que la organización tiene cuentas (sumando comisiones al gasto y descontándolas del balance), más el desglose `Pendiente:` cuando existan movimientos con `status='pendiente'`.
-- **CA-1.3 (Selector de moneda de gráficos y preferencia de centro de costo):**
-  - **Given** transacciones en múltiples pistas monetarias en la organización,
-  - **When** el usuario cambia la pestaña `?view_mode=bcv`, `real` o `eur` (solo se ofrecen `Dólares` y `Euros` si `has_usd`/`has_eur`),
-  - **Then** `filter_by_track` y `get_chart_data` calculan la evolución diaria acumulada, totales ingresos/gastos, distribución por categoría y porcentajes por centro de costo exclusivamente sobre esa pista; en cliente, el gráfico de centros de costo se oculta si `localStorage.show_costcenter_chart === 'no'`.
+- **CA-1.3 (Selector de moneda de gráficos, preferencia de centro de costo y reutilización en secciones operativas):**
+  - **Given** transacciones en múltiples pistas monetarias en la organización o en una cuenta/proyecto específico,
+  - **When** el usuario abre `/home/` (cambiando `?view_mode=bcv|real|eur`, donde `Dólares` y `Euros` solo se ofrecen si `has_usd`/`has_eur`), o consulta `Transacciones` (`/transacciones/`), `Mis Cuentas` (`/cuentas/detalle/<acc_id>/`) o `Proyectos` (`/proyectos/detalle/<proj_id>/`),
+  - **Then** `get_chart_data` calcula la evolución diaria acumulada, totales ingresos/gastos, distribución por categoría y porcentajes por centro de costo; en todas las 4 secciones el gráfico `Gastos por Centro de Costo` se incluye cuando `localStorage.show_costcenter_chart !== 'no'` (ocultándose en caso contrario y ajustando la rejilla a 3 columnas); y en `Transacciones` y `Mis Cuentas` (`detalle_cuenta`) la sección de gráficos permanece inicialmente oculta bajo un botón junto a los botones de reportes que alterna `"Visualizar gráficos"` y `"Ocultar gráficos"` con persistencia en `localStorage` por usuario y sección, actualizándose dinámicamente ante filtros AJAX.
 - **CA-1.4 (Tasas de cambio vigentes con degradación elegante y refresco JS):**
   - **Given** la tarjeta `Tasas de Cambio` en `/home/`,
   - **When** `as_dashboard_rates()` responde correctamente, o lanza excepción por indisponibilidad externa,

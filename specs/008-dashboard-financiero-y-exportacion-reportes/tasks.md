@@ -8,11 +8,11 @@
   - **Verificación:** Calcula balances/ingresos/gastos/pendientes históricos por moneda, captura fallos en `as_dashboard_rates()` con respaldo JS a `/bcv/rates/` y lista las últimas 10 transacciones.
   - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_requiere_cuenta.py -k "inicio_y_configuracion" -p no:cacheprovider`
 
-- [x] **T2 — Motor analítico `get_chart_data` y selector `view_mode` en dashboard (`ApexCharts`)**
+- [x] **T2 — Motor analítico `get_chart_data`, parcial compartido de gráficos y soporte en Inicio, Transacciones, Mis Cuentas y Proyectos**
   - **Criterios vinculados:** `CA-1.3`, `RF-02`
-  - **Archivos:** `organizations/views.py`, `templates/organizations/home.html`, `templates/base.html`
-  - **Verificación:** Filtra transacciones por pista (`bcv`, `real`, `eur`) mediante `filter_by_track`, genera series JSON de categorías, centros de costo, ingresos/gastos y evolución acumulada, y respeta `show_costcenter_chart`.
-  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_requiere_cuenta.py -k "inicio_y_configuracion" -p no:cacheprovider`
+  - **Archivos:** `organizations/views.py`, `templates/organizations/partials/charts_grid.html`, `static/js/organizations/charts_panel.js`, `templates/organizations/home.html`, `templates/organizations/transacciones.html`, `templates/organizations/detalle_cuenta.html`, `templates/organizations/detalle_proyecto.html`, `templates/organizations/configuracion.html`, `static/js/organizations/transacciones.js`, `static/js/organizations/detalle_proyecto.js`, `templates/base.html`
+  - **Verificación:** Calcula `chart_data` por pista en Inicio, Transacciones, Detalle de Cuenta (moneda de la cuenta) y Detalle de Proyecto; incluye `Gastos por Centro de Costo` en las 4 secciones cuando `show_costcenter_chart !== 'no'`; oculta inicialmente los gráficos en Transacciones y Detalle de Cuenta bajo el botón `"Visualizar gráficos"`/`"Ocultar gráficos"` con persistencia por usuario en `localStorage` y refresco AJAX.
+  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/tests.py organizations/test_requiere_cuenta.py -k "graficos or inicio_y_configuracion" -p no:cacheprovider`
 
 - [x] **T3 — Agregador de filtros y autorización `_get_report_data`**
   - **Criterios vinculados:** `CA-2.1`, `CA-2.2`

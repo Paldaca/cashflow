@@ -109,6 +109,59 @@ def get_chart_data(transactions_qs, mode='bcv', json_format=True):
             'cc_percentages': cc_percentages,
         }
 
+
+def _build_charts_context(
+    queryset,
+    flags,
+    request=None,
+    forced_mode=None,
+    tx_filter='all',
+    account_currency=None,
+    show_tabs=False,
+    skip_track_filter=False,
+):
+    """Construye el contexto compartido de gráficos ApexCharts para una vista."""
+    valid_modes = {
+        'bcv': bool(flags.get('has_bs')),
+        'real': bool(flags.get('has_usd')),
+        'eur': bool(flags.get('has_eur')),
+    }
+
+    if forced_mode in CHART_MODE_FIELDS:
+        chart_mode = forced_mode
+    elif tx_filter in ('bcv', 'real', 'eur'):
+        chart_mode = tx_filter
+    elif account_currency in ('BS', 'USD', 'EUR'):
+        chart_mode = {'USD': 'real', 'EUR': 'eur'}.get(account_currency, 'bcv')
+    else:
+        req_mode = request.GET.get('view_mode') if request else None
+        if req_mode in valid_modes and valid_modes[req_mode]:
+            chart_mode = req_mode
+        elif valid_modes['bcv']:
+            chart_mode = 'bcv'
+        elif valid_modes['real']:
+            chart_mode = 'real'
+        elif valid_modes['eur']:
+            chart_mode = 'eur'
+        else:
+            chart_mode = 'bcv'
+
+    chart_qs = queryset if skip_track_filter else filter_by_track(queryset, chart_mode)
+    available_count = sum(1 for enabled in valid_modes.values() if enabled)
+
+    return {
+        'view_mode': chart_mode,
+        'chart_data': get_chart_data(chart_qs, mode=chart_mode),
+        'chart_currency_symbol': '€' if chart_mode == 'eur' else '$',
+        'chart_currency_label': 'EUR' if chart_mode == 'eur' else 'USD',
+        'show_chart_tabs': bool(
+            show_tabs
+            and available_count > 1
+            and tx_filter not in ('bcv', 'real', 'eur')
+            and account_currency not in ('BS', 'USD', 'EUR')
+        ),
+    }
+
 class DecimalEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, Decimal):
@@ -263,9 +316,10 @@ def home_organizacion(request):
     if not org_id:
         return redirect('dashboard')
     
-    # Selector de moneda de los gráficos. Es el único de la aplicación: los KPIs
-    # muestran todas las monedas a la vez y el resto de las secciones no lo tienen.
+    # Selector de moneda de los gráficos; los KPIs muestran todas las monedas a la vez.
     view_mode = request.GET.get('view_mode', 'bcv') # 'bcv', 'real' o 'eur'
+    if view_mode not in CHART_MODE_FIELDS:
+        view_mode = 'bcv'
 
     totals = Transaction.objects.filter(organization_id=org_id).aggregate(**balance_aggregates())
 
@@ -295,12 +349,9 @@ def home_organizacion(request):
     
     # Filtrar chart_data por el modo seleccionado
     base_qs = Transaction.objects.filter(organization_id=org_id)
-    chart_qs = filter_by_track(base_qs, view_mode)
-
-    chart_data = get_chart_data(chart_qs, mode=view_mode)
+    flags = currency_flags(organization_currencies(org_id))
 
     context = {
-        'view_mode': view_mode,
         'balance_usd': totals['balance_usd'] or 0,
         'balance_bs': totals['balance_bs'] or 0,
         'balance_real_usd': totals['balance_real_usd'] or 0,
@@ -330,11 +381,11 @@ def home_organizacion(request):
         'pending_expense_count': totals_pending.get('count', 0),
         'rates': rates,
         'recent_transactions': recent_transactions,
-        'chart_data': chart_data,
         'sort': sort,
         'now_ve': timezone.now(),
     }
-    context.update(currency_flags(organization_currencies(org_id)))
+    context.update(flags)
+    context.update(_build_charts_context(base_qs, flags, request=request, forced_mode=view_mode))
     return render(request, 'organizations/home.html', context)
 
 @login_required
@@ -550,6 +601,19 @@ def lista_transacciones(request):
     # Mapeo de cuentas a monedas para lógica en JS
     accounts_qs = Account.objects.filter(organization=org)
     accounts_data = {a.id: a.currency for a in accounts_qs}
+    selected_account_currency = next(
+        (a.currency for a in accounts_qs if str(a.id) == str(account_id)),
+        None,
+    ) if account_id else None
+    tx_flags = currency_flags(a.currency for a in accounts_qs)
+    charts_ctx = _build_charts_context(
+        transactions_list,
+        tx_flags,
+        request=request,
+        tx_filter=tx_filter,
+        account_currency=selected_account_currency,
+        show_tabs=True,
+    )
 
     bcv_rate = get_bcv_rate()
     categories = Category.objects.filter(organization=org)
@@ -601,7 +665,8 @@ def lista_transacciones(request):
             ('all', 'Todo el tiempo'),
             ('custom', 'Personalizado'),
         ],
-        **currency_flags(a.currency for a in accounts_qs)
+        **tx_flags,
+        **charts_ctx,
     })
 
 def _format_report_date(value):
@@ -1914,6 +1979,14 @@ def detalle_cuenta(request, acc_id):
 
     form = TransactionForm(organization=org)
     bcv_rate = get_bcv_rate()
+    acc_flags = currency_flags({account.currency})
+    acc_chart_mode = {'USD': 'real', 'EUR': 'eur'}.get(account.currency, 'bcv')
+    charts_ctx = _build_charts_context(
+        transactions_list,
+        acc_flags,
+        forced_mode=acc_chart_mode,
+        skip_track_filter=True,
+    )
 
     return render(request, 'organizations/detalle_cuenta.html', {
         'account': account,
@@ -1943,7 +2016,8 @@ def detalle_cuenta(request, acc_id):
         'form': form,
         'bcv_rate': bcv_rate,
         'totals': {key: (value or 0) for key, value in totals.items()},
-        **currency_flags({account.currency}),
+        **acc_flags,
+        **charts_ctx,
     })
 
 # --- Proyectos ---
@@ -2208,9 +2282,25 @@ def detalle_proyecto(request, proj_id):
     trans_form = TransactionForm(organization=org, project=project)
     bcv_rate = get_bcv_rate()
 
-    # El selector de moneda de los gráficos vive solo en el dashboard;
-    # aquí los gráficos usan el modo BCV por omisión.
-    chart_data = get_chart_data(transactions_list)
+    proj_accounts = Account.objects.filter(organization__in=orgs_with_access)
+    selected_account_currency = (
+        proj_accounts.filter(id=account_id).values_list('currency', flat=True).first()
+        if account_id and str(account_id).isdigit() else None
+    )
+    # Las monedas del proyecto son las de las cuentas que mueven sus
+    # transacciones, no las de una sola organización.
+    proj_flags = currency_flags(
+        Account.objects.filter(transactions__project=project)
+        .values_list('currency', flat=True).distinct()
+    )
+    charts_ctx = _build_charts_context(
+        transactions_list,
+        proj_flags,
+        request=request,
+        tx_filter=tx_filter,
+        account_currency=selected_account_currency,
+        show_tabs=True,
+    )
 
     orgs_data = {}
     for o in orgs_with_access:
@@ -2243,7 +2333,7 @@ def detalle_proyecto(request, proj_id):
         'categories': Category.objects.filter(organization__in=orgs_with_access),
         'cost_centers': CostCenter.objects.filter(organization__in=orgs_with_access),
         'selected_cost_center': cost_center_id,
-        'accounts': Account.objects.filter(organization__in=orgs_with_access),
+        'accounts': proj_accounts,
         'selected_account': account_id,
         'selected_category': category_ids[0] if category_ids else '',
         'selected_categories': category_ids,
@@ -2252,7 +2342,6 @@ def detalle_proyecto(request, proj_id):
         'date_to': date_to,
         'search': search_query,
         'filter_options': filter_options,
-        'chart_data': chart_data,
         'sort': sort,
         'tx_filter': tx_filter,
         'status_filter': status_filter,
@@ -2270,12 +2359,8 @@ def detalle_proyecto(request, proj_id):
             ('pendiente', 'Pendiente'),
             ('parcial', 'Parcial'),
         ],
-        # Las monedas del proyecto son las de las cuentas que mueven sus
-        # transacciones, no las de una sola organización.
-        **currency_flags(
-            Account.objects.filter(transactions__project=project)
-            .values_list('currency', flat=True).distinct()
-        ),
+        **proj_flags,
+        **charts_ctx,
     })
 
 # --- Compartir proyecto (enlace público de solo lectura, sin login) ---

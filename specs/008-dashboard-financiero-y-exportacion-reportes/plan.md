@@ -17,11 +17,12 @@ La funcionalidad se divide en dos flujos dentro de `organizations/views.py`:
 
 | Ruta | Rol en la feature |
 |------|-------------------|
-| `organizations/views.py` | `CHART_MODE_FIELDS` (33-37), `get_chart_data` (40-109), `DecimalEncoder` (111-115), `home_organizacion` (260-337), `_get_report_data` (606-776), `exportar_pdf_transacciones` (780-1008), `exportar_xlsx_transacciones` (1013-1186). |
+| `organizations/views.py` | `CHART_MODE_FIELDS`, `get_chart_data`, `_build_charts_context`, `DecimalEncoder`, `home_organizacion`, `lista_transacciones`, `detalle_cuenta`, `detalle_proyecto`, `_get_report_data`, `exportar_pdf_transacciones`, `exportar_xlsx_transacciones`. |
 | `organizations/urls.py` | Rutas `'home/'`, `'transacciones/exportar-pdf/'`, `'transacciones/exportar-xlsx/'`. |
 | `organizations/templatetags/intcomma.py` | Filtros `intcomma` (2 decimales) e `intcomma_rate` (2–4 decimales) con formato `1.234,56`. |
-| `templates/organizations/home.html` | Tarjetas KPI, selector de pestañas `?view_mode=bcv|real|eur`, 4 contenedores ApexCharts, tarjeta de tasas con script de refresco y tabla de 10 recientes. |
-| `templates/organizations/transacciones.html`, `templates/organizations/detalle_proyecto.html`, `templates/organizations/detalle_cuenta.html` | Enlaces de exportación PDF/XLSX con sincronización de filtros activos (`transacciones.js` y `detalle_proyecto.js`) e inclusión del modal de opciones de reporte. |
+| `templates/organizations/home.html` | Tarjetas KPI, tasas, tabla de 10 recientes e inclusión del parcial compartido `partials/charts_grid.html` (`view_mode=bcv|real|eur`). |
+| `templates/organizations/partials/charts_grid.html`, `static/js/organizations/charts_panel.js` | Parcial HTML y controlador JS compartido (`CFCharts`) que renderiza hasta 4 gráficos ApexCharts (incluyendo `Gastos por Centro de Costo` según `localStorage.show_costcenter_chart`), gestiona el botón colapsable con persistencia (`Visualizar gráficos` / `Ocultar gráficos`) y actualiza series ante recargas AJAX. |
+| `templates/organizations/transacciones.html`, `templates/organizations/detalle_proyecto.html`, `templates/organizations/detalle_cuenta.html` | Enlaces de exportación PDF/XLSX con sincronización de filtros activos (`transacciones.js` y `detalle_proyecto.js`), inclusión de `report_options_modal.html` y `partials/charts_grid.html` (colapsable en `transacciones.html` y `detalle_cuenta.html`). |
 | `templates/organizations/partials/report_options_modal.html`, `static/js/organizations/report_modal.js` | Modal previo de selección de columnas (`Fecha`, `Descripción`, `Montos` obligatorias; `Tasa` en BCV, `Estado` y `Centro de Costo` opcionales) y visibilidad de texto de organización y filtros aplicados en el encabezado (`include_rate`, `include_status`, `include_cost_center`, `include_organization`, `include_filters`), con persistencia en `localStorage.report_column_prefs`. |
 | `templates/organizations/reportes/transacciones_pdf.html` | Plantilla HTML huérfana (sin uso actual). |
 | `templates/base.html`, `static/js/Base/base.js` | Carga de `ApexCharts` CDN y función `applyCurrencyPreference()`. |

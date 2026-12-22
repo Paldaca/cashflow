@@ -16,7 +16,7 @@
             <span class="cf-breadcrumb__sep cf-breadcrumb__active">Transacciones</span>
         </nav>
     </div>
-    <div class="cf-flex cf-gap-2 tx-actions">
+    <div class="cf-flex cf-gap-2 cf-flex-wrap tx-actions">
         <div class="cf-dropdown">
             <button type="button" class="cf-btn cf-btn--outline-danger" data-cf-dropdown>
                 <i class="fa-solid fa-file-pdf"></i> <span class="cf-hidden-sm-label">Reporte PDF</span> <i class="fa-solid fa-chevron-down cf-fs-xs"></i>
@@ -61,6 +61,9 @@
                 {% endif %}
             </div>
         </div>
+        <button type="button" class="cf-btn cf-btn--outline-secondary" id="toggleChartsBtn" aria-expanded="false" aria-controls="chartsSection">
+            <i class="fa-solid fa-chart-pie"></i> <span>Visualizar gráficos</span>
+        </button>
         {% if not user_is_viewer %}
         <button type="button" class="cf-btn cf-btn--primary" data-cf-modal="transactionModal" onclick="resetForm()">
             <i class="fa-solid fa-plus"></i> Transacción
@@ -71,7 +74,6 @@
 
 <div id="kpi-container">
 {% include 'organizations/partials/kpi_balances.html' %}
-</div>
 </div>
 
 <div class="cf-filter-bar">
@@ -192,6 +194,8 @@
         </div>
     </form>
 </div>
+
+{% include 'organizations/partials/charts_grid.html' with charts_collapsible=True chart_height=300 %}
 
 <div id="transactions-container">
     <div class="cf-card">
@@ -515,6 +519,7 @@
 {% block extra_js %}
 <script src="{% static 'js/organizations/fotos_transaccion.js' %}"></script>
 <script src="{% static 'js/organizations/transacciones.js' %}"></script>
+<script src="{% static 'js/organizations/charts_panel.js' %}"></script>
 <script src="{% static 'js/organizations/report_modal.js' %}"></script>
 <script>
     CFFotos.init({
@@ -535,6 +540,13 @@
             "{{ cat.id }}": "{{ cat.color }}"{% if not forloop.last %},{% endif %}
             {% endfor %}
         }
+    });
+    CFCharts.init({
+        collapsible: true,
+        height: 300,
+        toggleBtnId: 'toggleChartsBtn',
+        sectionId: 'chartsSection',
+        storageKey: 'cf_show_charts_transacciones_{{ request.user.id }}'
     });
 </script>
 {% endblock %}

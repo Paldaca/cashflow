@@ -63,7 +63,7 @@ Como usuario de la organización, quiero inspeccionar el detalle de una cuenta e
 - **CA-2.1 (KPIs, filtros y paginación en `detalle_cuenta`):**
   - **Given** una cuenta perteneciente a la organización activa,
   - **When** el usuario accede a `/cuentas/detalle/<acc_id>/` con filtros opcionales (`search`, `filter_type`, `date_from`, `date_to`, `category`, `cost_center`, `project`, `status`, `sort`),
-  - **Then** visualiza los KPIs recalculados sobre el conjunto filtrado (saldo, ingresos y egresos con comisiones sumadas al gasto, activando únicamente las banderas de moneda de esa cuenta), las transacciones ordenadas (`-date, -id` por defecto o ascendente con `sort=asc`) paginadas de 20 en 20, y enlaces para exportar la misma selección filtrada a PDF/XLSX.
+  - **Then** visualiza los KPIs recalculados sobre el conjunto filtrado (saldo, ingresos y egresos con comisiones sumadas al gasto, activando únicamente las banderas de moneda de esa cuenta), los gráficos ApexCharts en la moneda de la cuenta (incluyendo `Gastos por Centro de Costo` si `localStorage.show_costcenter_chart !== 'no'`, ocultos inicialmente bajo el botón `"Visualizar gráficos"` / `"Ocultar gráficos"` junto a los botones de reportes con persistencia por usuario), las transacciones ordenadas (`-date, -id` por defecto o ascendente con `sort=asc`) paginadas de 20 en 20, y enlaces para exportar la misma selección filtrada a PDF/XLSX.
 - **CA-2.2 (Aislamiento en `detalle_cuenta`):**
   - **Given** un `acc_id` que pertenece a otra organización distinta a la activa en sesión,
   - **When** un usuario intenta acceder a `/cuentas/detalle/<acc_id>/`,

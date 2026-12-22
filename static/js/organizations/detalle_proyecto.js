@@ -489,36 +489,37 @@ function initDetalleProyecto(config) {
     }
 
     function updateCharts(doc) {
-        const newChartDataEl = doc.getElementById('chartDataJson');
-        if (!newChartDataEl || !window.projectCharts) return;
-        try {
-            const chartData = JSON.parse(newChartDataEl.textContent);
-            const charts = window.projectCharts;
-            if (charts.category) {
-                charts.category.updateOptions({
-                    series: chartData.cat_series,
-                    labels: chartData.cat_labels,
-                    colors: chartData.cat_colors
-                });
-            }
-            if (charts.totals) {
-                charts.totals.updateSeries([{
-                    name: 'Total',
-                    data: [chartData.total_income, chartData.total_expense]
-                }]);
-            }
-            if (charts.evolution) {
-                charts.evolution.updateOptions({
-                    xaxis: { categories: chartData.evo_labels },
-                    series: [{ name: 'Saldo', data: chartData.evo_series }]
-                });
-            }
-        } catch (e) {
-            console.error('Error updating project charts:', e);
+        if (window.CFCharts) {
+            CFCharts.updateFromDocument(doc);
         }
     }
 
     function setupTListeners() {
+        // Filtros dinámicos (disponibles también para usuarios Viewer)
+        const filterForm = document.querySelector('.cf-filter-form');
+        if (filterForm) {
+            updateExportUrls();
+            const txFilterSelect = filterForm.querySelector('select[name="tx_filter"]');
+            if (txFilterSelect) {
+                txFilterSelect.addEventListener('change', function() {
+                    updateDashboard();
+                });
+            }
+
+            filterForm.querySelectorAll('.dynamic-search').forEach(el => {
+                if (el.name === 'tx_filter') return; // Handled above
+                el.addEventListener('change', updateDashboard);
+                if (el.tagName === 'INPUT' && el.type === 'text') {
+                    let timer;
+                    el.addEventListener('input', () => {
+                        clearTimeout(timer);
+                        timer = setTimeout(updateDashboard, 500);
+                    });
+                }
+            });
+            filterForm.addEventListener('cf:chartViewModeChange', updateDashboard);
+        }
+
         const transactionForm = document.getElementById('transactionForm');
         if (!transactionForm) return;
 
@@ -580,30 +581,6 @@ function initDetalleProyecto(config) {
         if (hasFeeCheck) {
             hasFeeCheck.addEventListener('change', function() {
                 document.getElementById('bankFeeContainer').style.display = this.checked ? 'block' : 'none';
-            });
-        }
-
-        // Filtros dinámicos
-        const filterForm = document.querySelector('.cf-filter-form');
-        if (filterForm) {
-            updateExportUrls();
-            const txFilterSelect = filterForm.querySelector('select[name="tx_filter"]');
-            if (txFilterSelect) {
-                txFilterSelect.addEventListener('change', function() {
-                    updateDashboard();
-                });
-            }
-
-            filterForm.querySelectorAll('.dynamic-search').forEach(el => {
-                if (el.name === 'tx_filter') return; // Handled above
-                el.addEventListener('change', updateDashboard);
-                if (el.tagName === 'INPUT' && el.type === 'text') {
-                    let timer;
-                    el.addEventListener('input', () => {
-                        clearTimeout(timer);
-                        timer = setTimeout(updateDashboard, 500);
-                    });
-                }
             });
         }
 

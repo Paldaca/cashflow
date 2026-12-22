@@ -22,9 +22,9 @@
 
 - [x] **T3 — Detalle consolidado de proyecto (`detalle_proyecto`) multi-organización con KPIs y gráficos**
   - **Criterios vinculados:** `CA-2.1`, `CA-2.2`
-  - **Archivos:** `organizations/views.py`, `templates/organizations/detalle_proyecto.html`, `static/js/organizations/detalle_proyecto.js`
-  - **Verificación:** Exige pertenencia/compartición + `ProjectUserAccess` (`404` si falta), consolida transacciones de todas las orgs con acceso, renderiza filtros, KPIs, 3 gráficos ApexCharts y selector multi-org en modal de transacción.
-  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_kpi_conversion_bs.py -k "kpi_de_proyecto" -p no:cacheprovider`
+  - **Archivos:** `organizations/views.py`, `templates/organizations/detalle_proyecto.html`, `templates/organizations/partials/charts_grid.html`, `static/js/organizations/charts_panel.js`, `static/js/organizations/detalle_proyecto.js`
+  - **Verificación:** Exige pertenencia/compartición + `ProjectUserAccess` (`404` si falta), consolida transacciones de todas las orgs con acceso, renderiza filtros, KPIs, gráficos ApexCharts (incluyendo `Gastos por Centro de Costo` cuando está habilitado y actualización AJAX) y selector multi-org en modal de transacción.
+  - **Comando de test:** `.\venv\Scripts\python.exe -m pytest organizations/test_kpi_conversion_bs.py organizations/tests.py -k "kpi_de_proyecto or graficos" -p no:cacheprovider`
 
 - [x] **T4 — CRUD y cálculo de avance de valuaciones (`guardar_valuacion`, `eliminar_valuacion`, `ValuationForm`)**
   - **Criterios vinculados:** `CA-3.1`, `CA-3.2`

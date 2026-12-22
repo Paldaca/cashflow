@@ -1535,3 +1535,160 @@ def test_reportes_visibles_segun_monedas_de_cuentas(client):
         assert html.count('report_type=bcv') == 2
         assert html.count('report_type=real') == 2
         assert html.count('report_type=eur') == 2
+
+
+@pytest.mark.django_db
+def test_graficos_en_inicio_transacciones_cuentas_y_proyectos(client):
+    """Verifica gráficos compartidos, centro de costo y botón colapsable con persistencia."""
+    import json
+    import re
+    from datetime import date
+    from organizations.models import Account, Category, CostCenter, Project, ProjectUserAccess, Transaction
+
+    user = User.objects.create_user(username='charts_user', password='password')
+    org = Organization.objects.create(name='Org Gráficos')
+    OrganizationAccess.objects.create(user=user, organization=org)
+    client.force_login(user)
+    session = client.session
+    session['org_id'] = org.id
+    session.save()
+
+    acc_bs = Account.objects.create(organization=org, currency=Account.CURRENCY_BS, name='Banco BS')
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Caja USD')
+    acc_eur = Account.objects.create(organization=org, currency=Account.CURRENCY_EUR, name='Caja EUR')
+    cat = Category.objects.create(organization=org, name='Materiales', color='#ff5500')
+    cc = CostCenter.objects.create(organization=org, code='CC-OPS', name='Operaciones')
+    proj = Project.objects.create(organization=org, name='Proyecto Gráficos')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+
+    tx_bs_in = Transaction.objects.create(
+        organization=org, account=acc_bs, project=proj,
+        date=date(2026, 7, 1), description='Ingreso BCV',
+        amount_bs=7200.00, amount_usd=200.00, daily_rate=36.00,
+    )
+    tx_bs_out = Transaction.objects.create(
+        organization=org, account=acc_bs, project=proj, cost_center=cc,
+        date=date(2026, 7, 2), description='Gasto BCV',
+        amount_bs=-1800.00, amount_usd=-50.00, daily_rate=36.00,
+    )
+    tx_bs_out.categories.add(cat)
+
+    tx_usd_out = Transaction.objects.create(
+        organization=org, account=acc_usd, project=proj, cost_center=cc,
+        date=date(2026, 7, 3), description='Gasto USD',
+        amount_bs=0, amount_usd=0, daily_rate=0, real_dollars=-80.00,
+    )
+    tx_usd_out.categories.add(cat)
+
+    tx_eur_out = Transaction.objects.create(
+        organization=org, account=acc_eur, project=proj, cost_center=cc,
+        date=date(2026, 7, 4), description='Gasto EUR',
+        amount_bs=0, amount_usd=0, daily_rate=0, amount_eur=-45.00,
+    )
+    tx_eur_out.categories.add(cat)
+
+    def extract_chart_json(html):
+        match = re.search(
+            r'<script type="application/json" id="chartDataJson">(.*?)</script>',
+            html,
+            re.DOTALL,
+        )
+        assert match is not None
+        return json.loads(match.group(1))
+
+    # 1. Inicio: siempre visible con los 4 contenedores (incluyendo Centro de Costo)
+    home_html = client.get(reverse('home_organizacion')).content.decode('utf-8')
+    assert home_html.count('<div') == home_html.count('</div>')
+    assert '<div id="chartsSection">' in home_html
+    assert 'id="toggleChartsBtn"' not in home_html
+    for elem_id in ('evolutionChart', 'totalsChart', 'categoryChart', 'costCenterChartCard', 'costCenterChart'):
+        assert f'id="{elem_id}"' in home_html
+    assert 'charts_panel.js' in home_html
+    home_data = extract_chart_json(home_html)
+    assert home_data['total_income'] == pytest.approx(200.0)
+    assert home_data['total_expense'] == pytest.approx(50.0)
+    assert home_data['cc_labels'] == ['Operaciones']
+    assert home_data['cc_percentages'] == [pytest.approx(100.0)]
+
+    # 2. Proyectos (detalle_proyecto): siempre visible + incluye Centro de Costo + filtros arriba de gráficos
+    proj_html = client.get(reverse('detalle_proyecto', args=[proj.id])).content.decode('utf-8')
+    assert proj_html.count('<div') == proj_html.count('</div>')
+    assert '<div id="chartsSection">' in proj_html
+    assert proj_html.index('class="cf-filter-bar"') < proj_html.index('id="chartsSection"')
+    assert 'id="toggleChartsBtn"' not in proj_html
+    for elem_id in ('evolutionChart', 'totalsChart', 'categoryChart', 'costCenterChartCard', 'costCenterChart'):
+        assert f'id="{elem_id}"' in proj_html
+    proj_data = extract_chart_json(proj_html)
+    assert proj_data['total_income'] == pytest.approx(200.0)
+    assert proj_data['total_expense'] == pytest.approx(50.0)
+    assert proj_data['cc_labels'] == ['Operaciones']
+
+    # 3. Transacciones: inicialmente oculto + botón toggle junto a reportes + filtros arriba de gráficos
+    tx_html = client.get(reverse('lista_transacciones')).content.decode('utf-8')
+    assert tx_html.count('<div') == tx_html.count('</div>')
+    assert '<div id="chartsSection" class="cf-hidden">' in tx_html
+    assert tx_html.index('class="cf-filter-bar"') < tx_html.index('id="chartsSection"')
+    assert 'id="toggleChartsBtn"' in tx_html
+    assert 'Visualizar gráficos' in tx_html
+    assert f"cf_show_charts_transacciones_{user.id}" in tx_html
+    for elem_id in ('evolutionChart', 'totalsChart', 'categoryChart', 'costCenterChartCard', 'costCenterChart'):
+        assert f'id="{elem_id}"' in tx_html
+    tx_data = extract_chart_json(tx_html)
+    assert tx_data['total_income'] == pytest.approx(200.0)
+    assert tx_data['total_expense'] == pytest.approx(50.0)
+    assert tx_data['cc_labels'] == ['Operaciones']
+
+    # Transacciones filtradas por pista USD real y por cuenta EUR reflejan su moneda
+    tx_real_data = extract_chart_json(client.get(reverse('lista_transacciones'), {'tx_filter': 'real'}).content.decode('utf-8'))
+    assert tx_real_data['view_mode'] == 'real'
+    assert tx_real_data['total_expense'] == pytest.approx(80.0)
+    assert tx_real_data['cc_labels'] == ['Operaciones']
+
+    tx_eur_data = extract_chart_json(client.get(reverse('lista_transacciones'), {'account': acc_eur.id}).content.decode('utf-8'))
+    assert tx_eur_data['view_mode'] == 'eur'
+    assert tx_eur_data['currency_label'] == 'EUR'
+    assert tx_eur_data['currency_symbol'] == '€'
+    assert tx_eur_data['total_expense'] == pytest.approx(45.0)
+
+    # 4. Mis Cuentas (detalle_cuenta): inicialmente oculto + botón toggle + moneda propia de la cuenta
+    for acc, expected_mode, expected_label, expected_symbol, expected_expense in [
+        (acc_bs, 'bcv', 'USD', '$', 50.0),
+        (acc_usd, 'real', 'USD', '$', 80.0),
+        (acc_eur, 'eur', 'EUR', '€', 45.0),
+    ]:
+        acc_html = client.get(reverse('detalle_cuenta', args=[acc.id])).content.decode('utf-8')
+        assert acc_html.count('<div') == acc_html.count('</div>')
+        assert '<div id="chartsSection" class="cf-hidden">' in acc_html
+        assert acc_html.index('class="cf-filter-bar"') < acc_html.index('id="chartsSection"')
+        assert 'id="toggleChartsBtn"' in acc_html
+        assert 'Visualizar gráficos' in acc_html
+        assert f"cf_show_charts_detalle_cuenta_{user.id}" in acc_html
+        for elem_id in ('evolutionChart', 'totalsChart', 'categoryChart', 'costCenterChartCard', 'costCenterChart'):
+            assert f'id="{elem_id}"' in acc_html
+        acc_data = extract_chart_json(acc_html)
+        assert acc_data['view_mode'] == expected_mode
+        assert acc_data['currency_label'] == expected_label
+        assert acc_data['currency_symbol'] == expected_symbol
+        assert acc_data['total_expense'] == pytest.approx(expected_expense)
+        assert acc_data['cc_labels'] == ['Operaciones']
+
+
+def test_charts_panel_js_colapsable_persistencia_y_centro_costo():
+    """Valida el controlador compartido JS de gráficos, toggle, persistencia y AJAX."""
+    from pathlib import Path
+    from django.conf import settings
+
+    base_dir = Path(settings.BASE_DIR)
+    charts_js = (base_dir / 'static' / 'js' / 'organizations' / 'charts_panel.js').read_text(encoding='utf-8')
+    tx_js = (base_dir / 'static' / 'js' / 'organizations' / 'transacciones.js').read_text(encoding='utf-8')
+    proj_js = (base_dir / 'static' / 'js' / 'organizations' / 'detalle_proyecto.js').read_text(encoding='utf-8')
+    base_js = (base_dir / 'static' / 'js' / 'Base' / 'base.js').read_text(encoding='utf-8')
+
+    assert 'show_costcenter_chart' in charts_js
+    assert 'Visualizar gráficos' in charts_js
+    assert 'Ocultar gráficos' in charts_js
+    assert 'localStorage.getItem(key)' in charts_js
+    assert 'localStorage.setItem(key' in charts_js
+    assert 'CFCharts.updateFromDocument(doc)' in tx_js
+    assert 'CFCharts.updateFromDocument(doc)' in proj_js
+    assert 'CFCharts.updateFromDocument(doc)' in base_js
