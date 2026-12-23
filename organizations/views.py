@@ -1184,6 +1184,40 @@ def exportar_pdf_transacciones(request):
     return response
 
 
+# Columnas adicionales disponibles únicamente para el reporte Excel (.xlsx),
+# en el mismo orden en que aparecen en el modal.
+EXCEL_ADDITIONAL_COLUMNS = (
+    ('status', 'Estado', 14),
+    ('account', 'Cuenta', 22),
+    ('daily_rate', 'Tasa del día', 14),
+    ('reference_number', 'Número de referencia', 22),
+    ('categories', 'Categorías', 26),
+    ('cost_center', 'Centro de costo', 24),
+    ('project', 'Proyecto', 22),
+    ('notes', 'Notas adicionales', 36),
+    ('has_photos', 'Fotos anexadas', 16),
+)
+
+
+def _parse_excel_additional_columns(request, rate_applies):
+    """Devuelve las columnas adicionales válidas para Excel en el orden del modal.
+
+    Ignora cualquier propiedad no listada y excluye 'daily_rate' cuando la tasa no aplica.
+    """
+    requested = set()
+    for raw in request.GET.getlist('columns'):
+        for part in raw.split(','):
+            key = part.strip()
+            if key:
+                requested.add(key)
+
+    return [
+        (key, label, width)
+        for key, label, width in EXCEL_ADDITIONAL_COLUMNS
+        if key in requested and (key != 'daily_rate' or rate_applies)
+    ]
+
+
 @login_required
 @requiere_cuenta
 def exportar_xlsx_transacciones(request):
@@ -1204,7 +1238,7 @@ def exportar_xlsx_transacciones(request):
     ws.title = 'Balance General'
 
     # Los reportes de dólares reales y de euros son de una sola moneda y comparten
-    # estructura; el de BCV lleva además las columnas de Bs. y de tasa.
+    # estructura; el de BCV lleva además las columnas de Bs. y permite la tasa del día.
     is_single = report_type in ('real', 'eur')
     is_eur = report_type == 'eur'
     single_symbol = '€' if is_eur else '$'
@@ -1212,36 +1246,23 @@ def exportar_xlsx_transacciones(request):
     single_total_key = 'total_eur' if is_eur else 'total_real_usd'
     single_label = 'Euros' if is_eur else 'Dólares'
 
-    show_rate = (not is_single) and _parse_bool_param(request, 'include_rate', True)
-    show_status = _parse_bool_param(request, 'include_status', True)
-    show_cost_center = _parse_bool_param(request, 'include_cost_center', False)
+    rate_applies = not is_single
+    selected_extras = _parse_excel_additional_columns(request, rate_applies)
+    selected_keys = {key for key, _, _ in selected_extras}
     show_organization = _parse_bool_param(request, 'include_organization', True)
     show_filters = _parse_bool_param(request, 'include_filters', True)
 
     if is_single:
         headers = ['Fecha', 'Descripción', f'Monto ({single_label})']
         column_widths = [12, 34, 18]
-        amount_col = 3
     else:
-        headers = ['Fecha', 'Descripción', 'Monto (BS)']
-        column_widths = [12, 30, 16]
-        if show_rate:
-            headers.append('Tasa')
-            column_widths.append(12)
-        headers.append('Monto (USD)')
-        column_widths.append(16)
-        amount_col = 5 if show_rate else 4
+        headers = ['Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)']
+        column_widths = [12, 30, 16, 16]
 
-    if show_status:
-        headers.append('Estado')
-        column_widths.append(14)
+    for _, label, width in selected_extras:
+        headers.append(label)
+        column_widths.append(width)
 
-    if show_cost_center:
-        headers.append('Centro de Costo')
-        column_widths.append(24)
-
-    headers += ['Categoría', 'Saldo Acumulado']
-    column_widths += [22, 18]
     n_cols = len(headers)
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=n_cols)
@@ -1271,20 +1292,34 @@ def exportar_xlsx_transacciones(request):
         cell.fill = HEADER_FILL
         cell.border = THIN_BORDER
 
+    select_related_fields = [
+        field for field in ('account', 'cost_center', 'project')
+        if field in selected_keys
+    ]
+    if select_related_fields:
+        transactions = transactions.select_related(*select_related_fields)
+    if 'categories' in selected_keys:
+        transactions = transactions.prefetch_related('categories')
+    if 'has_photos' in selected_keys:
+        transactions = transactions.annotate(
+            has_attached_photos=models.Exists(
+                TransactionPhoto.objects.filter(transaction_id=OuterRef('pk'))
+            )
+        )
+
     first_data_row = header_row + 1
     row = first_data_row
-    transactions = transactions.prefetch_related('categories')
-    if show_cost_center:
-        transactions = transactions.select_related('cost_center')
-    amount_col_letter = get_column_letter(amount_col)
     for trans in transactions:
         col = 1
-        date_cell = ws.cell(row=row, column=col, value=trans.date)
-        date_cell.number_format = 'DD/MM/YYYY'
+        date_val = trans.date if trans.date is not None else 'N/A'
+        date_cell = ws.cell(row=row, column=col, value=date_val)
+        if trans.date is not None:
+            date_cell.number_format = 'DD/MM/YYYY'
         date_cell.border = THIN_BORDER
         col += 1
 
-        ws.cell(row=row, column=col, value=trans.description or '').border = THIN_BORDER
+        desc_val = trans.description if (trans.description and trans.description.strip()) else 'N/A'
+        ws.cell(row=row, column=col, value=desc_val).border = THIN_BORDER
         col += 1
 
         if is_single:
@@ -1302,12 +1337,6 @@ def exportar_xlsx_transacciones(request):
             bs_cell.border = THIN_BORDER
             col += 1
 
-            if show_rate:
-                rate_cell = ws.cell(row=row, column=col, value=float(trans.daily_rate or 0))
-                rate_cell.number_format = '#,##0.0000'
-                rate_cell.border = THIN_BORDER
-                col += 1
-
             amount_usd = float(trans.amount_usd or 0)
             usd_cell = ws.cell(row=row, column=col, value=amount_usd)
             usd_cell.number_format = '#,##0.00'
@@ -1315,36 +1344,58 @@ def exportar_xlsx_transacciones(request):
             usd_cell.border = THIN_BORDER
             col += 1
 
-        if show_status:
-            estado_cell = ws.cell(row=row, column=col, value=trans.get_status_display())
-            estado_cell.border = THIN_BORDER
-            if trans.status == 'completado':
-                estado_cell.font = POS_FONT
-            elif trans.status == 'parcial':
-                estado_cell.font = Font(color='6366F1', bold=True)
-            else:
-                estado_cell.font = Font(color='FD7E14', bold=True)
+        for key, _, _ in selected_extras:
+            if key == 'status':
+                estado_cell = ws.cell(row=row, column=col, value=trans.get_status_display() or 'N/A')
+                estado_cell.border = THIN_BORDER
+                if trans.status == 'completado':
+                    estado_cell.font = POS_FONT
+                elif trans.status == 'parcial':
+                    estado_cell.font = Font(color='6366F1', bold=True)
+                elif trans.status:
+                    estado_cell.font = Font(color='FD7E14', bold=True)
+            elif key == 'account':
+                val = trans.account.name if trans.account_id and trans.account else 'N/A'
+                ws.cell(row=row, column=col, value=val).border = THIN_BORDER
+            elif key == 'daily_rate':
+                val = float(trans.daily_rate) if trans.daily_rate is not None else 'N/A'
+                rate_cell = ws.cell(row=row, column=col, value=val)
+                if trans.daily_rate is not None:
+                    rate_cell.number_format = '#,##0.0000'
+                rate_cell.border = THIN_BORDER
+            elif key == 'reference_number':
+                val = (
+                    trans.reference_number
+                    if (trans.reference_number and trans.reference_number.strip())
+                    else 'N/A'
+                )
+                ws.cell(row=row, column=col, value=val).border = THIN_BORDER
+            elif key == 'categories':
+                category_names = ', '.join(c.name for c in trans.categories.all()) or 'N/A'
+                ws.cell(row=row, column=col, value=category_names).border = THIN_BORDER
+            elif key == 'cost_center':
+                val = (
+                    f"{trans.cost_center.code} - {trans.cost_center.name}"
+                    if trans.cost_center_id and trans.cost_center
+                    else 'N/A'
+                )
+                ws.cell(row=row, column=col, value=val).border = THIN_BORDER
+            elif key == 'project':
+                val = trans.project.name if trans.project_id and trans.project else 'N/A'
+                ws.cell(row=row, column=col, value=val).border = THIN_BORDER
+            elif key == 'notes':
+                val = trans.notes if (trans.notes and trans.notes.strip()) else 'N/A'
+                notes_cell = ws.cell(row=row, column=col, value=val)
+                notes_cell.alignment = Alignment(wrap_text=True)
+                notes_cell.border = THIN_BORDER
+            elif key == 'has_photos':
+                val = 'Sí' if trans.has_attached_photos else 'No'
+                ws.cell(row=row, column=col, value=val).border = THIN_BORDER
             col += 1
-
-        if show_cost_center:
-            ws.cell(row=row, column=col, value=_format_cost_center(trans)).border = THIN_BORDER
-            col += 1
-
-        category_names = ', '.join(c.name for c in trans.categories.all()) or 'Sin categoría'
-        ws.cell(row=row, column=col, value=category_names).border = THIN_BORDER
-        col += 1
-
-        saldo_cell = ws.cell(
-            row=row, column=col,
-            value=f'=SUM(${amount_col_letter}${first_data_row}:{amount_col_letter}{row})',
-        )
-        saldo_cell.number_format = f'#,##0.00 "{single_symbol if is_single else "$"}"'
-        saldo_cell.border = THIN_BORDER
 
         row += 1
-    last_data_row = row - 1
 
-    if transactions:
+    if row > first_data_row:
         label_cell = ws.cell(row=row, column=2, value='BALANCE TOTAL:')
         label_cell.alignment = Alignment(horizontal='right')
         for col in range(1, n_cols + 1):
@@ -1364,7 +1415,7 @@ def exportar_xlsx_transacciones(request):
             bs_cell.font = Font(bold=True, color='DC3545' if total_bs < 0 else '198754')
 
             total_usd = float(report_totals.get('total_usd') or 0)
-            usd_cell = ws.cell(row=row, column=amount_col, value=total_usd)
+            usd_cell = ws.cell(row=row, column=4, value=total_usd)
             usd_cell.number_format = '#,##0.00 "$"'
             usd_cell.font = Font(bold=True, color='DC3545' if total_usd < 0 else '198754')
         row += 1

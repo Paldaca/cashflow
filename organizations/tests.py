@@ -1161,27 +1161,24 @@ def test_exportar_reportes_sin_referencia_ni_notas(client, tmp_path, settings):
         amount_eur=180.00,
     )
 
-    # Excel BCV: 8 columnas, sin Referencia ni Notas, total en C y E, saldo en H
+    # Excel BCV sin columnas adicionales: 4 columnas obligatorias, total en C y D
     resp_xlsx_bcv = client.get(
         reverse('exportar_xlsx_transacciones'),
         {'report_type': 'bcv', 'search': 'servicio &', 'account': acc_bs.id},
     )
     assert resp_xlsx_bcv.status_code == 200
     ws_bcv = openpyxl.load_workbook(BytesIO(resp_xlsx_bcv.content)).active
-    headers_bcv = [ws_bcv.cell(row=6, column=c).value for c in range(1, 9)]
-    assert headers_bcv == [
-        'Fecha', 'Descripción', 'Monto (BS)', 'Tasa', 'Monto (USD)', 'Estado', 'Categoría', 'Saldo Acumulado'
-    ]
-    assert 'Referencia' not in headers_bcv
-    assert 'Notas' not in headers_bcv
+    headers_bcv = [ws_bcv.cell(row=6, column=c).value for c in range(1, ws_bcv.max_column + 1)]
+    assert headers_bcv == ['Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)']
+    assert 'Número de referencia' not in headers_bcv
+    assert 'Notas adicionales' not in headers_bcv
     assert f'Cuenta: {acc_bs.name}' in ws_bcv.cell(row=4, column=1).value
     assert 'Búsqueda: servicio &' in ws_bcv.cell(row=4, column=1).value
-    assert ws_bcv.cell(row=7, column=8).value == '=SUM($E$7:E7)'
     assert ws_bcv.cell(row=8, column=2).value == 'BALANCE TOTAL:'
     assert ws_bcv.cell(row=8, column=3).value == 3600.0
-    assert ws_bcv.cell(row=8, column=5).value == 100.0
+    assert ws_bcv.cell(row=8, column=4).value == 100.0
 
-    # Excel Real y Euros: 6 columnas, sin Referencia ni Notas, total en C, saldo en F
+    # Excel Real y Euros sin columnas adicionales: 3 columnas obligatorias, total en C
     for rtype, expected_header, expected_total in [
         ('real', 'Monto (Dólares)', 250.0),
         ('eur', 'Monto (Euros)', 180.0),
@@ -1189,9 +1186,8 @@ def test_exportar_reportes_sin_referencia_ni_notas(client, tmp_path, settings):
         resp_xlsx_single = client.get(reverse('exportar_xlsx_transacciones'), {'report_type': rtype})
         assert resp_xlsx_single.status_code == 200
         ws = openpyxl.load_workbook(BytesIO(resp_xlsx_single.content)).active
-        headers = [ws.cell(row=6, column=c).value for c in range(1, 7)]
-        assert headers == ['Fecha', 'Descripción', expected_header, 'Estado', 'Categoría', 'Saldo Acumulado']
-        assert ws.cell(row=7, column=6).value == '=SUM($C$7:C7)'
+        headers = [ws.cell(row=6, column=c).value for c in range(1, ws.max_column + 1)]
+        assert headers == ['Fecha', 'Descripción', expected_header]
         assert ws.cell(row=8, column=2).value == 'BALANCE TOTAL:'
         assert ws.cell(row=8, column=3).value == expected_total
 
@@ -1277,30 +1273,25 @@ def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, setti
         amount_eur=190.00,
     )
 
-    # 1. Excel BCV sin Tasa, sin Estado y sin texto de filtros aplicados
+    # 1. Excel BCV sin columnas adicionales y sin texto de filtros aplicados
     resp_xlsx_bcv = client.get(
         reverse('exportar_xlsx_transacciones'),
         {
             'report_type': 'bcv',
             'search': 'Ingreso',
-            'include_rate': '0',
-            'include_status': '0',
             'include_filters': '0',
         },
     )
     assert resp_xlsx_bcv.status_code == 200
     ws_bcv = openpyxl.load_workbook(BytesIO(resp_xlsx_bcv.content)).active
     assert ws_bcv.cell(row=4, column=1).value is None  # No muestra Filtro aplicado
-    headers_bcv = [ws_bcv.cell(row=5, column=c).value for c in range(1, 7)]
-    assert headers_bcv == [
-        'Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)', 'Categoría', 'Saldo Acumulado'
-    ]
-    assert ws_bcv.cell(row=6, column=6).value == '=SUM($D$6:D6)'
+    headers_bcv = [ws_bcv.cell(row=5, column=c).value for c in range(1, ws_bcv.max_column + 1)]
+    assert headers_bcv == ['Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)']
     assert ws_bcv.cell(row=7, column=2).value == 'BALANCE TOTAL:'
     assert ws_bcv.cell(row=7, column=3).value == 3600.0
     assert ws_bcv.cell(row=7, column=4).value == 100.0
 
-    # 2. Excel Real y Euros sin Estado (con y sin filtros aplicados)
+    # 2. Excel Real y Euros sin columnas adicionales (con y sin filtros aplicados)
     for rtype, expected_col_header, include_filters, expected_filter_cell in [
         ('real', 'Monto (Dólares)', '1', True),
         ('eur', 'Monto (Euros)', '0', False),
@@ -1309,7 +1300,6 @@ def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, setti
             reverse('exportar_xlsx_transacciones'),
             {
                 'report_type': rtype,
-                'include_status': '0',
                 'include_filters': include_filters,
             },
         )
@@ -1317,15 +1307,12 @@ def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, setti
         ws_single = openpyxl.load_workbook(BytesIO(resp_xlsx_single.content)).active
         if expected_filter_cell:
             assert 'Filtro aplicado:' in ws_single.cell(row=4, column=1).value
-            h_row, d_row = 6, 7
+            h_row = 6
         else:
             assert ws_single.cell(row=4, column=1).value is None
-            h_row, d_row = 5, 6
-        headers_single = [ws_single.cell(row=h_row, column=c).value for c in range(1, 6)]
-        assert headers_single == [
-            'Fecha', 'Descripción', expected_col_header, 'Categoría', 'Saldo Acumulado'
-        ]
-        assert ws_single.cell(row=d_row, column=5).value == f'=SUM($C${d_row}:C{d_row})'
+            h_row = 5
+        headers_single = [ws_single.cell(row=h_row, column=c).value for c in range(1, ws_single.max_column + 1)]
+        assert headers_single == ['Fecha', 'Descripción', expected_col_header]
 
     # 3. PDF BCV sin Tasa, sin Estado y sin filtros aplicados
     resp_pdf_bcv = client.get(
@@ -1399,24 +1386,24 @@ def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, setti
     cc = CostCenter.objects.create(organization=org, code='CC-90', name='Logística & Transporte')
     Transaction.objects.filter(account=acc_bs).update(cost_center=cc)
     Transaction.objects.filter(account=acc_usd).update(cost_center=cc)
-    # Transacción EUR queda sin centro de costo para validar respaldo '---'
+    # Transacción EUR queda sin centro de costo: en PDF muestra '---' y en Excel muestra 'N/A'
 
     for rtype, extra_cols in [
-        ('bcv', ['Fecha', 'Descripción', 'Monto (BS)', 'Tasa', 'Monto (USD)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
-        ('real', ['Fecha', 'Descripción', 'Monto (Dólares)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
-        ('eur', ['Fecha', 'Descripción', 'Monto (Euros)', 'Estado', 'Centro de Costo', 'Categoría', 'Saldo Acumulado']),
+        ('bcv', ['Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)', 'Centro de costo']),
+        ('real', ['Fecha', 'Descripción', 'Monto (Dólares)', 'Centro de costo']),
+        ('eur', ['Fecha', 'Descripción', 'Monto (Euros)', 'Centro de costo']),
     ]:
         resp_xlsx_cc = client.get(
             reverse('exportar_xlsx_transacciones'),
-            {'report_type': rtype, 'include_cost_center': '1'},
+            {'report_type': rtype, 'columns': ['cost_center']},
         )
         assert resp_xlsx_cc.status_code == 200
         ws_cc = openpyxl.load_workbook(BytesIO(resp_xlsx_cc.content)).active
-        headers_cc = [ws_cc.cell(row=6, column=c).value for c in range(1, len(extra_cols) + 1)]
+        headers_cc = [ws_cc.cell(row=6, column=c).value for c in range(1, ws_cc.max_column + 1)]
         assert headers_cc == extra_cols
-        cc_col = extra_cols.index('Centro de Costo') + 1
-        expected_val = '---' if rtype == 'eur' else 'CC-90 - Logística & Transporte'
-        assert ws_cc.cell(row=7, column=cc_col).value == expected_val
+        cc_col = extra_cols.index('Centro de costo') + 1
+        expected_xlsx_val = 'N/A' if rtype == 'eur' else 'CC-90 - Logística & Transporte'
+        assert ws_cc.cell(row=7, column=cc_col).value == expected_xlsx_val
 
         resp_pdf_cc = client.get(
             reverse('exportar_pdf_transacciones'),
@@ -1429,7 +1416,8 @@ def test_exportar_reportes_columnas_y_filtros_opcionales(client, tmp_path, setti
             ) for p in PdfReader(BytesIO(resp_pdf_cc.content)).pages
         )
         assert 'Centro de Costo' in texto_pdf_cc
-        assert expected_val in texto_pdf_cc
+        expected_pdf_val = '---' if rtype == 'eur' else 'CC-90 - Logística & Transporte'
+        assert expected_pdf_val in texto_pdf_cc
 
     # 8. Encabezado sin texto de organización (include_organization=0) en PDF y Excel (con y sin filtros)
     for rtype in ('bcv', 'real', 'eur'):
@@ -1692,3 +1680,331 @@ def test_charts_panel_js_colapsable_persistencia_y_centro_costo():
     assert 'CFCharts.updateFromDocument(doc)' in tx_js
     assert 'CFCharts.updateFromDocument(doc)' in proj_js
     assert 'CFCharts.updateFromDocument(doc)' in base_js
+
+
+@pytest.mark.django_db
+def test_modal_excel_columnas_adicionales_estructura_y_js(client, tmp_path, settings):
+    """El modal de Excel expone exactamente las 9 columnas adicionales colapsadas y desmarcadas por defecto."""
+    import re
+    from pathlib import Path
+    from organizations.models import Project, ProjectUserAccess
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    user, org, acc_bs = _org_con_cuenta(client, 'xlsxmodal', tmp_path)
+    proj = Project.objects.create(organization=org, name='Proyecto Excel Modal')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+
+    expected_modal_cols = [
+        ('status', 'Estado'),
+        ('account', 'Cuenta'),
+        ('daily_rate', 'Tasa del día'),
+        ('reference_number', 'Número de referencia'),
+        ('categories', 'Categorías'),
+        ('cost_center', 'Centro de costo'),
+        ('project', 'Proyecto'),
+        ('notes', 'Notas adicionales'),
+        ('has_photos', 'Fotos anexadas (indica si existen, no se anexan en el reporte)'),
+    ]
+
+    for url in [
+        reverse('lista_transacciones'),
+        reverse('detalle_cuenta', args=[acc_bs.id]),
+        reverse('detalle_proyecto', args=[proj.id]),
+    ]:
+        html = client.get(url).content.decode('utf-8')
+        assert 'id="reportPdfOptionalColumns"' in html
+        assert 'id="reportExcelExtraColumns"' in html
+        assert 'id="reportExcelExtraToggle"' in html
+        assert 'aria-expanded="false"' in html
+        assert 'id="reportExcelExtraPanel" class="cf-report-accordion__panel" hidden' in html
+        assert 'Columnas adicionales' in html
+        assert 'Seleccionar todas' in html
+        assert 'Limpiar selección' in html
+
+        # Extraer todos los inputs data-excel-col y verificar orden exacto, cantidad (9) y desmarcados
+        matches = re.findall(
+            r'<input[^>]*data-excel-col="([^"]+)"[^>]*>\s*<span[^>]*>(.*?)</span>\s*</label>',
+            html,
+            flags=re.DOTALL,
+        )
+        normalized_matches = [
+            (col_key, ' '.join(re.sub(r'<[^>]+>', ' ', label_html).split()))
+            for col_key, label_html in matches
+        ]
+        assert normalized_matches == expected_modal_cols
+
+        input_tags = re.findall(r'<input[^>]*data-excel-col="[^"]+"[^>]*>', html)
+        assert len(input_tags) == 9
+        for tag in input_tags:
+            assert 'checked' not in tag
+
+    modal_js = Path(settings.BASE_DIR, 'static/js/organizations/report_modal.js').read_text(encoding='utf-8')
+    assert 'reportExcelExtraColumns' in modal_js
+    assert 'reportExcelSelectAllBtn' in modal_js
+    assert 'reportExcelClearAllBtn' in modal_js
+    assert 'isRateApplicable' in modal_js
+    assert 'isExcelCheckboxVisible' in modal_js
+    assert "pendingUrl.searchParams.append('columns'" in modal_js
+
+
+@pytest.mark.django_db
+def test_exportar_xlsx_columnas_adicionales_cuenta_y_fotos(client, tmp_path, settings):
+    """Al marcar solo Cuenta y Fotos anexadas, Excel incluye 5 cols (USD/EUR) o 6 (BCV) con Sí/No sin imágenes."""
+    from datetime import date
+    from io import BytesIO
+    import openpyxl
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from organizations.models import Account, Transaction, TransactionPhoto
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    user, org, acc_bs = _org_con_cuenta(client, 'xlsxfotos', tmp_path)
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Banco USD')
+    acc_eur = Account.objects.create(organization=org, currency=Account.CURRENCY_EUR, name='Banco EUR')
+
+    tx_usd_con_foto = Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        date=date(2026, 7, 1),
+        description='Factura con soporte',
+        status='completado',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=150.00,
+    )
+    TransactionPhoto.objects.create(
+        transaction=tx_usd_con_foto,
+        image=SimpleUploadedFile('soporte.jpg', b'\xff\xd8\xff\xe0fakejpg', content_type='image/jpeg'),
+        original_filename='soporte.jpg',
+        size_bytes=11,
+        uploaded_by=user,
+    )
+    Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        date=date(2026, 7, 2),
+        description='Movimiento sin soporte',
+        status='pendiente',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=-40.00,
+    )
+    Transaction.objects.create(
+        organization=org,
+        account=acc_eur,
+        date=date(2026, 7, 3),
+        description='Pago EUR sin soporte',
+        status='completado',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        amount_eur=95.00,
+    )
+    tx_bcv = Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        date=date(2026, 7, 4),
+        description='Pago BCV con soporte',
+        status='completado',
+        amount_bs=1800.00,
+        amount_usd=50.00,
+        daily_rate=36.00,
+    )
+    TransactionPhoto.objects.create(
+        transaction=tx_bcv,
+        image=SimpleUploadedFile('bcv.jpg', b'\xff\xd8\xff\xe0fakejpg', content_type='image/jpeg'),
+        original_filename='bcv.jpg',
+        size_bytes=11,
+        uploaded_by=user,
+    )
+
+    # Real (USD): exactamente 5 columnas: Fecha, Descripción, Monto (Dólares), Cuenta, Fotos anexadas
+    resp_real = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'real', 'columns': ['account', 'has_photos']},
+    )
+    assert resp_real.status_code == 200
+    ws_real = openpyxl.load_workbook(BytesIO(resp_real.content)).active
+    assert ws_real.max_column == 5
+    headers_real = [ws_real.cell(row=6, column=c).value for c in range(1, 6)]
+    assert headers_real == ['Fecha', 'Descripción', 'Monto (Dólares)', 'Cuenta', 'Fotos anexadas']
+    assert ws_real.cell(row=7, column=4).value == 'Banco USD'
+    assert ws_real.cell(row=7, column=5).value == 'Sí'
+    assert ws_real.cell(row=7, column=5).hyperlink is None
+    assert ws_real.cell(row=8, column=4).value == 'Banco USD'
+    assert ws_real.cell(row=8, column=5).value == 'No'
+    assert ws_real._images == []
+
+    # Euros: exactamente 5 columnas y transacción sin foto muestra 'No'
+    resp_eur = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'eur', 'columns': ['account', 'has_photos']},
+    )
+    assert resp_eur.status_code == 200
+    ws_eur = openpyxl.load_workbook(BytesIO(resp_eur.content)).active
+    assert ws_eur.max_column == 5
+    assert [ws_eur.cell(row=6, column=c).value for c in range(1, 6)] == [
+        'Fecha', 'Descripción', 'Monto (Euros)', 'Cuenta', 'Fotos anexadas'
+    ]
+    assert ws_eur.cell(row=7, column=5).value == 'No'
+
+    # BCV: 4 obligatorias + 2 adicionales = 6 columnas
+    resp_bcv = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'bcv', 'columns': ['account', 'has_photos']},
+    )
+    assert resp_bcv.status_code == 200
+    ws_bcv = openpyxl.load_workbook(BytesIO(resp_bcv.content)).active
+    assert ws_bcv.max_column == 6
+    assert [ws_bcv.cell(row=6, column=c).value for c in range(1, 7)] == [
+        'Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)', 'Cuenta', 'Fotos anexadas'
+    ]
+    assert ws_bcv.cell(row=7, column=5).value == acc_bs.name
+    assert ws_bcv.cell(row=7, column=6).value == 'Sí'
+    assert ws_bcv._images == []
+
+
+@pytest.mark.django_db
+def test_exportar_xlsx_todas_las_columnas_orden_formato_tasa_y_vacios(client, tmp_path, settings):
+    """Valida orden canónico, 3 categorías en una celda, tasa numérica solo en BCV, ajuste de notas y celdas vacías."""
+    from datetime import date, datetime
+    from io import BytesIO
+    import openpyxl
+    from organizations.models import Account, Category, CostCenter, Project, ProjectUserAccess, Transaction
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    user, org, acc_bs = _org_con_cuenta(client, 'xlsxall', tmp_path)
+    acc_usd = Account.objects.create(organization=org, currency=Account.CURRENCY_USD, name='Caja USD')
+
+    cat1 = Category.objects.create(organization=org, name='Alquiler', color='#111111')
+    cat2 = Category.objects.create(organization=org, name='Servicios', color='#222222')
+    cat3 = Category.objects.create(organization=org, name='Mantenimiento', color='#333333')
+    cc = CostCenter.objects.create(organization=org, code='CC-01', name='Operaciones')
+    proj = Project.objects.create(organization=org, name='Proyecto Alpha')
+    ProjectUserAccess.objects.create(project=proj, user=user)
+
+    long_note = 'Nota extensa de prueba ' * 10
+    tx_completa = Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        date=date(2026, 8, 10),
+        description='Movimiento completo',
+        reference_number='REF-2026-001',
+        notes=long_note,
+        status='parcial',
+        cost_center=cc,
+        project=proj,
+        amount_bs=3650.50,
+        amount_usd=100.00,
+        daily_rate=36.5050,
+    )
+    tx_completa.categories.set([cat1, cat2, cat3])
+
+    Transaction.objects.create(
+        organization=org,
+        account=acc_bs,
+        date=date(2026, 8, 11),
+        description='Movimiento con campos vacíos',
+        reference_number=None,
+        notes='',
+        status='completado',
+        cost_center=None,
+        project=None,
+        amount_bs=730.00,
+        amount_usd=20.00,
+        daily_rate=36.5000,
+    )
+
+    Transaction.objects.create(
+        organization=org,
+        account=acc_usd,
+        date=date(2026, 8, 12),
+        description='Movimiento USD sin tasa',
+        reference_number='USD-REF-1',
+        notes='Nota USD',
+        status='completado',
+        amount_bs=0,
+        amount_usd=0,
+        daily_rate=0,
+        real_dollars=310.25,
+    )
+
+    # Enviar columnas en orden mezclado + propiedades no permitidas que deben ignorarse
+    scrambled_and_invalid = [
+        'has_photos', 'id', 'notes', 'organization', 'project', 'cost_center',
+        'categories', 'reference_number', 'daily_rate', 'bank_fee_bs', 'account', 'status',
+    ]
+
+    # 1. BCV: tasa aplica -> 4 obligatorias + 9 adicionales en el orden exacto del modal
+    resp_bcv = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'bcv', 'columns': scrambled_and_invalid},
+    )
+    assert resp_bcv.status_code == 200
+    ws_bcv = openpyxl.load_workbook(BytesIO(resp_bcv.content)).active
+    expected_bcv_headers = [
+        'Fecha', 'Descripción', 'Monto (BS)', 'Monto (USD)',
+        'Estado', 'Cuenta', 'Tasa del día', 'Número de referencia',
+        'Categorías', 'Centro de costo', 'Proyecto', 'Notas adicionales', 'Fotos anexadas',
+    ]
+    assert ws_bcv.max_column == len(expected_bcv_headers)
+    assert [ws_bcv.cell(row=6, column=c).value for c in range(1, ws_bcv.max_column + 1)] == expected_bcv_headers
+
+    # Fila 7: tx_completa
+    date_cell = ws_bcv.cell(row=7, column=1)
+    assert isinstance(date_cell.value, (date, datetime))
+    assert date_cell.number_format == 'DD/MM/YYYY'
+    assert isinstance(ws_bcv.cell(row=7, column=3).value, (int, float))
+    assert ws_bcv.cell(row=7, column=3).value == pytest.approx(3650.50)
+    assert isinstance(ws_bcv.cell(row=7, column=4).value, (int, float))
+    assert ws_bcv.cell(row=7, column=4).value == pytest.approx(100.00)
+    assert ws_bcv.cell(row=7, column=5).value == 'Parcial'
+    assert ws_bcv.cell(row=7, column=6).value == acc_bs.name
+
+    rate_cell = ws_bcv.cell(row=7, column=7)
+    assert isinstance(rate_cell.value, (int, float))
+    assert rate_cell.value == pytest.approx(36.5050)
+    assert rate_cell.number_format == '#,##0.0000'
+
+    assert ws_bcv.cell(row=7, column=8).value == 'REF-2026-001'
+    cats_val = ws_bcv.cell(row=7, column=9).value
+    assert [c.strip() for c in cats_val.split(',')] == ['Alquiler', 'Servicios', 'Mantenimiento']
+    assert ws_bcv.cell(row=7, column=10).value == 'CC-01 - Operaciones'
+    assert ws_bcv.cell(row=7, column=11).value == 'Proyecto Alpha'
+
+    notes_cell = ws_bcv.cell(row=7, column=12)
+    assert notes_cell.value == long_note
+    assert notes_cell.alignment.wrap_text is True
+    assert ws_bcv.cell(row=7, column=13).value == 'No'
+
+    # Fila 8: tx con campos vacíos -> 'N/A', nunca 'null'/'undefined'/'---'/'Sin categoría'
+    for col_idx in (8, 9, 10, 11, 12):
+        assert ws_bcv.cell(row=8, column=col_idx).value == 'N/A'
+    assert ws_bcv.cell(row=8, column=13).value == 'No'
+
+    # 2. Real (USD): tasa NO aplica -> 'Tasa del día' se omite aunque llegue en la query (3 + 8 = 11 cols)
+    resp_real = client.get(
+        reverse('exportar_xlsx_transacciones'),
+        {'report_type': 'real', 'columns': scrambled_and_invalid},
+    )
+    assert resp_real.status_code == 200
+    ws_real = openpyxl.load_workbook(BytesIO(resp_real.content)).active
+    expected_real_headers = [
+        'Fecha', 'Descripción', 'Monto (Dólares)',
+        'Estado', 'Cuenta', 'Número de referencia',
+        'Categorías', 'Centro de costo', 'Proyecto', 'Notas adicionales', 'Fotos anexadas',
+    ]
+    assert ws_real.max_column == len(expected_real_headers)
+    assert [ws_real.cell(row=6, column=c).value for c in range(1, ws_real.max_column + 1)] == expected_real_headers
+    assert 'Tasa del día' not in expected_real_headers
+    assert isinstance(ws_real.cell(row=7, column=3).value, (int, float))
+    assert ws_real.cell(row=7, column=3).value == pytest.approx(310.25)
+    assert ws_real.cell(row=7, column=5).value == 'Caja USD'
+    assert ws_real.cell(row=7, column=6).value == 'USD-REF-1'
+    assert ws_real.cell(row=7, column=7).value == 'N/A'
+    assert ws_real.cell(row=7, column=8).value == 'N/A'
+    assert ws_real.cell(row=7, column=9).value == 'N/A'
+    assert ws_real.cell(row=7, column=10).value == 'Nota USD'
+    assert ws_real.cell(row=7, column=10).alignment.wrap_text is True
+    assert ws_real.cell(row=7, column=11).value == 'No'

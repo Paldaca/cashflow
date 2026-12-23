@@ -28,21 +28,80 @@
                         <span class="cf-fw-medium" id="reportOptAmountsLabel" style="flex: 1;">Montos</span>
                         <span class="cf-badge cf-badge--info" style="font-size: 0.7rem; padding: 0.15rem 0.55rem;">Obligatoria</span>
                     </label>
-                    <label class="cf-option" id="reportOptRateRow" style="padding: 0.6rem 0.85rem;">
-                        <input type="checkbox" id="reportOptRate" class="cf-checkbox" checked>
-                        <span class="cf-fw-medium" style="flex: 1;">Tasa</span>
-                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
-                    </label>
-                    <label class="cf-option" id="reportOptStatusRow" style="padding: 0.6rem 0.85rem;">
-                        <input type="checkbox" id="reportOptStatus" class="cf-checkbox" checked>
-                        <span class="cf-fw-medium" style="flex: 1;">Estado</span>
-                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
-                    </label>
-                    <label class="cf-option" id="reportOptCostCenterRow" style="padding: 0.6rem 0.85rem;">
-                        <input type="checkbox" id="reportOptCostCenter" class="cf-checkbox">
-                        <span class="cf-fw-medium" style="flex: 1;">Centro de Costo</span>
-                        <span class="cf-fs-xs cf-text-muted">Opcional</span>
-                    </label>
+                    <div id="reportPdfOptionalColumns" class="cf-flex cf-flex-col cf-gap-2">
+                        <label class="cf-option" id="reportOptRateRow" style="padding: 0.6rem 0.85rem;">
+                            <input type="checkbox" id="reportOptRate" class="cf-checkbox" checked>
+                            <span class="cf-fw-medium" style="flex: 1;">Tasa</span>
+                            <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                        </label>
+                        <label class="cf-option" id="reportOptStatusRow" style="padding: 0.6rem 0.85rem;">
+                            <input type="checkbox" id="reportOptStatus" class="cf-checkbox" checked>
+                            <span class="cf-fw-medium" style="flex: 1;">Estado</span>
+                            <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                        </label>
+                        <label class="cf-option" id="reportOptCostCenterRow" style="padding: 0.6rem 0.85rem;">
+                            <input type="checkbox" id="reportOptCostCenter" class="cf-checkbox">
+                            <span class="cf-fw-medium" style="flex: 1;">Centro de Costo</span>
+                            <span class="cf-fs-xs cf-text-muted">Opcional</span>
+                        </label>
+                    </div>
+
+                    <div id="reportExcelExtraColumns" class="cf-report-accordion" style="display: none;">
+                        <button type="button" id="reportExcelExtraToggle" class="cf-report-accordion__toggle" aria-expanded="false" aria-controls="reportExcelExtraPanel">
+                            <span class="cf-report-accordion__title">
+                                <span>Columnas adicionales</span>
+                                <span id="reportExcelExtraCount" class="cf-badge cf-badge--info cf-report-accordion__count" style="display: none;"></span>
+                            </span>
+                            <i class="fa-solid fa-chevron-down cf-report-accordion__chevron" aria-hidden="true"></i>
+                        </button>
+                        <div id="reportExcelExtraPanel" class="cf-report-accordion__panel" hidden>
+                            <div class="cf-report-accordion__actions">
+                                <button type="button" id="reportExcelSelectAllBtn" class="cf-btn cf-btn--link cf-btn--sm">Seleccionar todas</button>
+                                <button type="button" id="reportExcelClearAllBtn" class="cf-btn cf-btn--link cf-btn--sm">Limpiar selección</button>
+                            </div>
+                            <div class="cf-report-accordion__list">
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColStatusRow">
+                                    <input type="checkbox" id="reportExcelColStatus" class="cf-checkbox" data-excel-col="status">
+                                    <span class="cf-fw-medium" style="flex: 1;">Estado</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColAccountRow">
+                                    <input type="checkbox" id="reportExcelColAccount" class="cf-checkbox" data-excel-col="account">
+                                    <span class="cf-fw-medium" style="flex: 1;">Cuenta</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColDailyRateRow">
+                                    <input type="checkbox" id="reportExcelColDailyRate" class="cf-checkbox" data-excel-col="daily_rate">
+                                    <span class="cf-fw-medium" style="flex: 1;">Tasa del día</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColReferenceRow">
+                                    <input type="checkbox" id="reportExcelColReference" class="cf-checkbox" data-excel-col="reference_number">
+                                    <span class="cf-fw-medium" style="flex: 1;">Número de referencia</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColCategoriesRow">
+                                    <input type="checkbox" id="reportExcelColCategories" class="cf-checkbox" data-excel-col="categories">
+                                    <span class="cf-fw-medium" style="flex: 1;">Categorías</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColCostCenterRow">
+                                    <input type="checkbox" id="reportExcelColCostCenter" class="cf-checkbox" data-excel-col="cost_center">
+                                    <span class="cf-fw-medium" style="flex: 1;">Centro de costo</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColProjectRow">
+                                    <input type="checkbox" id="reportExcelColProject" class="cf-checkbox" data-excel-col="project">
+                                    <span class="cf-fw-medium" style="flex: 1;">Proyecto</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColNotesRow">
+                                    <input type="checkbox" id="reportExcelColNotes" class="cf-checkbox" data-excel-col="notes">
+                                    <span class="cf-fw-medium" style="flex: 1;">Notas adicionales</span>
+                                </label>
+                                <label class="cf-option cf-report-accordion__item" id="reportExcelColPhotosRow">
+                                    <input type="checkbox" id="reportExcelColPhotos" class="cf-checkbox" data-excel-col="has_photos">
+                                    <span class="cf-fw-medium" style="flex: 1;">
+                                        Fotos anexadas
+                                        <span class="cf-fs-xs cf-text-muted" style="font-weight: 400;">(indica si existen, no se anexan en el reporte)</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 

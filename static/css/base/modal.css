@@ -198,3 +198,86 @@ body.cf-modal-open {
         transform: translateY(0);
     }
 }
+
+/* Accordion de columnas adicionales en el modal de reporte Excel */
+.cf-report-accordion {
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    overflow: hidden;
+}
+
+.cf-report-accordion__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    border: none;
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.cf-report-accordion__toggle:hover {
+    background: var(--bg-muted);
+}
+
+.cf-report-accordion__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cf-report-accordion__count {
+    font-size: 0.7rem;
+    padding: 0.15rem 0.55rem;
+}
+
+.cf-report-accordion__chevron {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    transition: transform 0.2s ease;
+}
+
+.cf-report-accordion.is-open .cf-report-accordion__chevron {
+    transform: rotate(180deg);
+}
+
+.cf-report-accordion__panel {
+    border-top: 1px solid var(--border-subtle);
+    padding: 0.6rem 0.75rem 0.75rem;
+    background: var(--bg-card);
+}
+
+.cf-report-accordion__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.cf-report-accordion__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 240px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding-right: 0.65rem;
+    box-sizing: border-box;
+}
+
+.cf-report-accordion__item {
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    box-sizing: border-box;
+}
